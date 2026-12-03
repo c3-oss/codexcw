@@ -35,8 +35,8 @@ Three agents share the same event model:
   skipped.
 - **Claude Code** — the `claude` agent — spawns
   `claude -p --output-format stream-json` and normalizes its events into the
-  same event model, with model selection between the `haiku`, `sonnet`, and
-  `opus` aliases and Claude permission modes on the request.
+  same event model, with model selection between the `haiku`, `sonnet`,
+  `opus`, and `fable` aliases and Claude permission modes on the request.
 - **Grok Build** — the `grok` agent — spawns Grok with
   `--no-auto-update`, `--output-format streaming-messages-json`, a temporary
   `--prompt-file`, and `--verbatim`. It uses read-only / `dontAsk` automation

@@ -26,6 +26,7 @@ export declare const ClaudeModel: {
   readonly Haiku: 'haiku'
   readonly Sonnet: 'sonnet'
   readonly Opus: 'opus'
+  readonly Fable: 'fable'
 }
 
 /** Permission modes accepted by the claude agent's `permissionMode` field. */

@@ -292,7 +292,7 @@ runner = codexcw.Runner(agent=codexcw.AGENT_CLAUDE)
 result = runner.run(
     codexcw.Request(
         prompt="crie um arquivo TODO.md",
-        model=codexcw.CLAUDE_MODEL_HAIKU,  # "haiku", "sonnet", or "opus"
+        model=codexcw.CLAUDE_MODEL_HAIKU,  # "haiku", "sonnet", "opus", or "fable"
         permission_mode=codexcw.PERMISSION_ACCEPT_EDITS,
     )
 )

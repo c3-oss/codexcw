@@ -335,7 +335,7 @@ let runner = Runner::builder().agent(Agent::Claude).build();
 let result = runner
     .run(Request {
         prompt: "crie um arquivo TODO.md".to_string(),
-        model: Some(claude_model::HAIKU.to_string()), // HAIKU, SONNET, or OPUS
+        model: Some(claude_model::HAIKU.to_string()), // HAIKU, SONNET, OPUS, or FABLE
         permission_mode: Some(permission_mode::ACCEPT_EDITS.to_string()),
         ..Default::default()
     })

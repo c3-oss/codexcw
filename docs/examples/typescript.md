@@ -235,7 +235,7 @@ const runner = new Runner({ agent: 'claude' })
 
 const result = await runner.run({
   prompt: 'crie um arquivo TODO.md',
-  model: ClaudeModel.Haiku, // 'haiku', 'sonnet', or 'opus'
+  model: ClaudeModel.Haiku, // 'haiku', 'sonnet', 'opus', or 'fable'
   permissionMode: PermissionMode.AcceptEdits,
 })
 

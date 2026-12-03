@@ -323,7 +323,7 @@ runner := codexcw.New(codexcw.WithAgent(codexcw.AgentClaude))
 
 result, err := runner.Run(ctx, codexcw.Request{
 	Prompt:         "crie um arquivo TODO.md",
-	Model:          codexcw.ClaudeModelHaiku, // "haiku", "sonnet", or "opus"
+	Model:          codexcw.ClaudeModelHaiku, // "haiku", "sonnet", "opus", or "fable"
 	PermissionMode: codexcw.PermissionAcceptEdits,
 })
 if err != nil {

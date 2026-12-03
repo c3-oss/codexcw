@@ -277,6 +277,13 @@ func TestClaudePermissionModeConstants(t *testing.T) {
 	assert.Equal(t, PermissionMode("manual"), PermissionManual)
 }
 
+func TestClaudeModelAliases(t *testing.T) {
+	assert.Equal(t, "haiku", ClaudeModelHaiku)
+	assert.Equal(t, "sonnet", ClaudeModelSonnet)
+	assert.Equal(t, "opus", ClaudeModelOpus)
+	assert.Equal(t, "fable", ClaudeModelFable)
+}
+
 func TestUnknownAgentIsRejectedBeforeStartingAProcess(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "started")
 	fake := writeFakeCodex(t, `touch "$CODEXCW_STARTED_FILE"`)

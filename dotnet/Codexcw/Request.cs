@@ -85,6 +85,9 @@ public static class ClaudeModels
 
     /// <summary>Selects the latest Claude Opus model.</summary>
     public const string Opus = "opus";
+
+    /// <summary>Selects the latest Claude Fable model.</summary>
+    public const string Fable = "fable";
 }
 
 /// <summary>One -c key=value config override.</summary>

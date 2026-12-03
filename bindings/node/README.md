@@ -20,7 +20,7 @@ Grok must support `streaming-messages-json`.
 
 The Claude agent is selected with `new Runner({ agent: 'claude' })`; its
 events are normalized into the same event model, with model selection via the
-`haiku`/`sonnet`/`opus` aliases (`ClaudeModel`).
+`haiku`/`sonnet`/`opus`/`fable` aliases (`ClaudeModel`).
 
 Select Grok with `new Runner({ agent: 'grok' })`. New runs use read-only
 sandboxing and `dontAsk` permissions; Grok sessions are always persisted.

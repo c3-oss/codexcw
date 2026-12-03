@@ -715,7 +715,15 @@ fn item_completed(base: &Event, item: Item) -> Event {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::request::Request;
+    use crate::request::{claude_model, Request};
+
+    #[test]
+    fn claude_model_aliases_match_the_cli() {
+        assert_eq!(claude_model::HAIKU, "haiku");
+        assert_eq!(claude_model::SONNET, "sonnet");
+        assert_eq!(claude_model::OPUS, "opus");
+        assert_eq!(claude_model::FABLE, "fable");
+    }
 
     #[test]
     fn builds_claude_args() {

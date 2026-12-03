@@ -44,6 +44,7 @@ __all__ = [
     "AGENT_CLAUDE",
     "AGENT_CODEX",
     "AGENT_GROK",
+    "CLAUDE_MODEL_FABLE",
     "CLAUDE_MODEL_HAIKU",
     "CLAUDE_MODEL_OPUS",
     "CLAUDE_MODEL_SONNET",
@@ -110,6 +111,7 @@ AGENT_GROK = "grok"
 CLAUDE_MODEL_HAIKU = "haiku"
 CLAUDE_MODEL_SONNET = "sonnet"
 CLAUDE_MODEL_OPUS = "opus"
+CLAUDE_MODEL_FABLE = "fable"
 
 # Permission modes accepted by the claude agent's ``Request.permission_mode``.
 PERMISSION_ACCEPT_EDITS = "acceptEdits"

@@ -10,6 +10,7 @@ const ClaudeModel = Object.freeze({
   Haiku: 'haiku',
   Sonnet: 'sonnet',
   Opus: 'opus',
+  Fable: 'fable',
 })
 
 /** Permission modes accepted by the claude agent's `permissionMode` field. */

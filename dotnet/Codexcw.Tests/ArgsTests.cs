@@ -269,6 +269,15 @@ public sealed class ClaudeArgsTests
     {
         Assert.Throws<PromptRequiredException>(() => ClaudeArgs.Prepare(new Request()));
     }
+
+    [Fact]
+    public void ModelAliasesMatchTheCli()
+    {
+        Assert.Equal("haiku", ClaudeModels.Haiku);
+        Assert.Equal("sonnet", ClaudeModels.Sonnet);
+        Assert.Equal("opus", ClaudeModels.Opus);
+        Assert.Equal("fable", ClaudeModels.Fable);
+    }
 }
 
 /// <summary>Tests that redirect the process temp directory run outside the parallel phase.</summary>

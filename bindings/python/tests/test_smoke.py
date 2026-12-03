@@ -279,6 +279,14 @@ def test_claude_agent_normalizes_events(tmp_path):
     assert "--no-session-persistence" in args
 
 
+def test_claude_model_aliases_match_the_cli():
+    assert codexcw.CLAUDE_MODEL_HAIKU == "haiku"
+    assert codexcw.CLAUDE_MODEL_SONNET == "sonnet"
+    assert codexcw.CLAUDE_MODEL_OPUS == "opus"
+    assert codexcw.CLAUDE_MODEL_FABLE == "fable"
+    assert "CLAUDE_MODEL_FABLE" in codexcw.__all__
+
+
 def test_claude_agent_rejects_codex_only_fields(tmp_path):
     runner = Runner(agent=codexcw.AGENT_CLAUDE, executable=str(FAKE_CLAUDE))
 

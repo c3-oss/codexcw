@@ -14,7 +14,7 @@ execution, a read-only sandbox, and approval `never`.
 
 The Claude agent is selected with `Runner(agent=codexcw.AGENT_CLAUDE)`; its
 events are normalized into the same event model, with model selection via the
-`haiku`/`sonnet`/`opus` aliases (`CLAUDE_MODEL_*`).
+`haiku`/`sonnet`/`opus`/`fable` aliases (`CLAUDE_MODEL_*`).
 
 Select Grok with `Runner(agent=codexcw.AGENT_GROK)`. New runs use read-only
 sandboxing and `dontAsk` permissions; Grok sessions are always persisted.

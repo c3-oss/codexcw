@@ -338,7 +338,7 @@ var runner = new Runner(new RunnerOptions { Agent = Agent.Claude });
 var result = await runner.RunAsync(new Request
 {
     Prompt = "crie um arquivo TODO.md",
-    Model = ClaudeModels.Haiku, // "haiku", "sonnet", or "opus"
+    Model = ClaudeModels.Haiku, // "haiku", "sonnet", "opus", or "fable"
     PermissionMode = PermissionMode.AcceptEdits,
 });
 

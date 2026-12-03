@@ -92,6 +92,8 @@ pub mod claude_model {
     pub const SONNET: &str = "sonnet";
     /// The latest Claude Opus model.
     pub const OPUS: &str = "opus";
+    /// The latest Claude Fable model.
+    pub const FABLE: &str = "fable";
 }
 
 /// Permission modes accepted by Claude and Grok.

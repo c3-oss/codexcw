@@ -42,6 +42,9 @@ const (
 
 	// ClaudeModelOpus selects the latest Claude Opus model.
 	ClaudeModelOpus = "opus"
+
+	// ClaudeModelFable selects the latest Claude Fable model.
+	ClaudeModelFable = "fable"
 )
 
 func (r *Runner) prepareClaude(req Request) (_ []string, _ io.Reader, cleanup func(), err error) {

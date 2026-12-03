@@ -268,6 +268,14 @@ test('claude agent normalizes stream-json events', async () => {
   assert.ok(args.includes('--no-session-persistence'))
 })
 
+test('ClaudeModel lists the claude --model aliases', () => {
+  assert.deepEqual(
+    { ...ClaudeModel },
+    { Haiku: 'haiku', Sonnet: 'sonnet', Opus: 'opus', Fable: 'fable' },
+  )
+  assert.ok(Object.isFrozen(ClaudeModel))
+})
+
 test('claude agent rejects codex-only fields', async () => {
   const runner = new Runner({ agent: 'claude', executable: fakeClaude })
 
