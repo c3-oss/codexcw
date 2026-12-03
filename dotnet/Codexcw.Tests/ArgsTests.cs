@@ -104,6 +104,15 @@ public sealed class CodexArgsTests
     }
 
     [Fact]
+    public void DeprecatedUntrustedApprovalIsStillPassedThrough()
+    {
+#pragma warning disable CS0618
+        var args = Prepare(new Request { Prompt = "x", Approval = ApprovalPolicy.Untrusted }).Args;
+#pragma warning restore CS0618
+        Assert.Contains("approval_policy=\"untrusted\"", args);
+    }
+
+    [Fact]
     public void ResumeArgsUseConfigOverrides()
     {
         var prepared = Prepare(new Request
@@ -113,7 +122,7 @@ public sealed class CodexArgsTests
             ResumeAll = true,
             Persistent = true,
             Sandbox = SandboxMode.DangerFullAccess,
-            Approval = ApprovalPolicy.Untrusted,
+            Approval = ApprovalPolicy.OnRequest,
             CyberAccessProgram = CyberAccessProgram.Standard,
             Effort = "low",
         });
@@ -128,7 +137,7 @@ public sealed class CodexArgsTests
         Assert.Contains("--all", args);
         Assert.Contains("thread-id", args);
         Assert.Contains("sandbox_mode=\"danger-full-access\"", args);
-        Assert.Contains("approval_policy=\"untrusted\"", args);
+        Assert.Contains("approval_policy=\"on-request\"", args);
         Assert.DoesNotContain("--ephemeral", args);
         Assert.DoesNotContain("--color", args);
         Assert.Equal("-", args[^1]);

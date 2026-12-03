@@ -32,6 +32,9 @@ impl std::fmt::Display for SandboxMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApprovalPolicy {
     /// Ask before commands outside Codex's trusted set.
+    #[deprecated(
+        note = "Codex 0.167 and newer refuse approval_policy=\"untrusted\"; use OnRequest or Never for Codex runs"
+    )]
     Untrusted,
     /// Work in the sandbox and request approval on demand.
     OnRequest,
@@ -41,6 +44,7 @@ pub enum ApprovalPolicy {
 
 impl ApprovalPolicy {
     /// Returns the wire string for this approval policy.
+    #[allow(deprecated)]
     pub fn as_str(&self) -> &'static str {
         match self {
             ApprovalPolicy::Untrusted => "untrusted",

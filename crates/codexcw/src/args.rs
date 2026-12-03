@@ -376,6 +376,17 @@ mod tests {
     }
 
     #[test]
+    #[allow(deprecated)]
+    fn still_passes_deprecated_untrusted_approval() {
+        let (s, a) = defaults();
+        let prepared =
+            prepare(&Request::new("x").approval(ApprovalPolicy::Untrusted), s, a).unwrap();
+        assert!(prepared
+            .args
+            .contains(&r#"approval_policy="untrusted""#.to_string()));
+    }
+
+    #[test]
     fn builds_resume_args() {
         let (s, a) = defaults();
         let req = Request {
@@ -384,7 +395,7 @@ mod tests {
             resume_all: true,
             persistent: true,
             sandbox: Some(SandboxMode::DangerFullAccess),
-            approval: Some(ApprovalPolicy::Untrusted),
+            approval: Some(ApprovalPolicy::OnRequest),
             cyber_access_program: Some(CyberAccessProgram::Standard),
             effort: Some("low".to_string()),
             ..Default::default()
@@ -402,7 +413,7 @@ mod tests {
         assert!(args.contains(&"--all".to_string()));
         assert!(args.contains(&"thread-id".to_string()));
         assert!(args.contains(&r#"sandbox_mode="danger-full-access""#.to_string()));
-        assert!(args.contains(&r#"approval_policy="untrusted""#.to_string()));
+        assert!(args.contains(&r#"approval_policy="on-request""#.to_string()));
         assert!(!args.contains(&"--ephemeral".to_string()));
         assert_eq!(args.last().unwrap(), "-");
     }

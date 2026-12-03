@@ -185,6 +185,7 @@ fn grok_sandbox(sandbox: SandboxMode) -> &'static str {
     }
 }
 
+#[allow(deprecated)]
 fn grok_approval(approval: ApprovalPolicy) -> &'static str {
     match approval {
         ApprovalPolicy::Never => "dontAsk",

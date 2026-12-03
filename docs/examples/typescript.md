@@ -108,6 +108,13 @@ await runner.run({ prompt: '...', sandbox: 'danger-full-access' })
 await runner.run({ prompt: '...', sandbox: 'workspace-write', approval: 'on-request' })
 ```
 
+`'untrusted'` is deprecated. Codex 0.167 and newer refuse
+`approval_policy="untrusted"` and exit before the run starts (the exit error's
+captured stderr holds Codex's "no longer supported" message), so use
+`'on-request'` or `'never'` for Codex runs. The value is still passed through
+for older Codex releases, and Grok runs still map it to Grok's `default`
+permission mode.
+
 ## ⚠️ Bypass sandbox and approvals
 
 > **Danger.** `dangerouslyBypassSandbox` runs Codex with

@@ -168,6 +168,13 @@ let req = Request::new("...")
 runner.run(req).await?;
 ```
 
+`ApprovalPolicy::Untrusted` is deprecated. Codex 0.167 and newer refuse
+`approval_policy="untrusted"` and exit before the run starts (the exit error's
+captured stderr holds Codex's "no longer supported" message), so use
+`ApprovalPolicy::OnRequest` or `ApprovalPolicy::Never` for Codex runs. The value
+is still passed through for older Codex releases, and Grok runs still map it to
+Grok's `default` permission mode.
+
 ## ⚠️ Bypass sandbox and approvals
 
 > **Danger.** `dangerously_bypass_sandbox` runs Codex with

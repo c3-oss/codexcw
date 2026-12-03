@@ -557,6 +557,7 @@ fn parse_sandbox(value: &str) -> Result<SandboxMode, PyError> {
     }
 }
 
+#[allow(deprecated)]
 fn parse_approval(value: &str) -> Result<ApprovalPolicy, PyError> {
     match value {
         "untrusted" => Ok(ApprovalPolicy::Untrusted),

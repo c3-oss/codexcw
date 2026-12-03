@@ -21,6 +21,11 @@ type ApprovalPolicy string
 
 const (
 	// ApprovalUntrusted asks before commands outside Codex's trusted set.
+	//
+	// Deprecated: Codex 0.167 and newer refuse approval_policy="untrusted"
+	// and exit before the run starts; use ApprovalOnRequest or ApprovalNever
+	// for Codex runs. It is still passed through for older Codex releases, and
+	// Grok runs still map it to Grok's default permission mode.
 	ApprovalUntrusted ApprovalPolicy = "untrusted"
 
 	// ApprovalOnRequest lets Codex work in the sandbox and request approval.

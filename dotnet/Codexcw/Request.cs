@@ -30,6 +30,12 @@ public enum SandboxMode
 public enum ApprovalPolicy
 {
     /// <summary>Asks before commands outside Codex's trusted set.</summary>
+    /// <remarks>
+    /// Codex 0.167 and newer refuse <c>approval_policy="untrusted"</c>. It is still
+    /// passed through for older Codex releases, and Grok runs still map it to
+    /// Grok's default permission mode.
+    /// </remarks>
+    [Obsolete("Codex 0.167 and newer refuse approval_policy=\"untrusted\"; use OnRequest or Never for Codex runs.")]
     Untrusted,
 
     /// <summary>Lets Codex work in the sandbox and request approval.</summary>
@@ -225,7 +231,9 @@ internal static class Wire
 
     public static string ToWire(this ApprovalPolicy policy) => policy switch
     {
+#pragma warning disable CS0618
         ApprovalPolicy.Untrusted => "untrusted",
+#pragma warning restore CS0618
         ApprovalPolicy.OnRequest => "on-request",
         ApprovalPolicy.Never => "never",
         _ => throw new InvalidRequestException($"unknown approval policy {(int)policy}"),

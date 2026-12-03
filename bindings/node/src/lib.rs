@@ -365,6 +365,7 @@ fn parse_sandbox(value: &str) -> Result<SandboxMode, JsError> {
     }
 }
 
+#[allow(deprecated)]
 fn parse_approval(value: &str) -> Result<ApprovalPolicy, JsError> {
     match value {
         "untrusted" => Ok(ApprovalPolicy::Untrusted),

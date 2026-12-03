@@ -91,6 +91,10 @@ __all__ = [
 ]
 
 # String literals accepted by ``Request.sandbox`` and ``Request.approval``.
+# The ``untrusted`` approval is deprecated: Codex 0.167 and newer refuse it and
+# exit before the run starts, so use ``on-request`` or ``never`` for Codex runs.
+# It is still passed through for older Codex releases, and Grok runs still map
+# it to Grok's default permission mode.
 SandboxMode = str
 ApprovalPolicy = str
 

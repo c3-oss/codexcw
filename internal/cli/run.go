@@ -46,7 +46,7 @@ func newRunCmd() *cobra.Command {
 	cmd.Flags().StringVarP(&flags.dir, "cd", "C", "", "working directory passed to codex")
 	cmd.Flags().StringVarP(&flags.model, "model", "m", "", "model passed to codex")
 	cmd.Flags().StringVar(&flags.sandbox, "sandbox", flags.sandbox, "sandbox mode (read-only, workspace-write, danger-full-access)")
-	cmd.Flags().StringVar(&flags.approval, "approval", flags.approval, "approval policy (untrusted, on-request, never)")
+	cmd.Flags().StringVar(&flags.approval, "approval", flags.approval, "approval policy (on-request, never; untrusted is deprecated and rejected by Codex 0.167+)")
 	cmd.Flags().StringArrayVarP(&flags.config, "config", "c", nil, "codex config override as key=value")
 	cmd.Flags().StringVarP(&flags.outputLastMessagePath, "output-last-message", "o", "", "file where codex writes the last agent message")
 	cmd.Flags().BoolVar(&flags.persistent, "persistent", false, "persist Codex session rollout files")

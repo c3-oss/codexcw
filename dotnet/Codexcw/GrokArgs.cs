@@ -173,7 +173,9 @@ internal static class GrokArgs
     private static string GrokApproval(ApprovalPolicy policy) => policy switch
     {
         ApprovalPolicy.Never => "dontAsk",
+#pragma warning disable CS0618
         ApprovalPolicy.Untrusted or ApprovalPolicy.OnRequest => "default",
+#pragma warning restore CS0618
         _ => throw new InvalidRequestException($"unknown approval policy {(int)policy}"),
     };
 

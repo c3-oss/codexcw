@@ -154,6 +154,13 @@ runner.run(req)              # sync
 await runner.run(req)        # async
 ```
 
+`"untrusted"` is deprecated. Codex 0.167 and newer refuse
+`approval_policy="untrusted"` and exit before the run starts (the exit error's
+captured stderr holds Codex's "no longer supported" message), so use
+`"on-request"` or `"never"` for Codex runs. The value is still passed through
+for older Codex releases, and Grok runs still map it to Grok's `default`
+permission mode.
+
 ## ⚠️ Bypass sandbox and approvals
 
 > **Danger.** `dangerously_bypass_sandbox` runs Codex with

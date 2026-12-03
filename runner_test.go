@@ -434,6 +434,12 @@ func TestPrepareEffortPassesAnyLevelAsQuotedConfig(t *testing.T) {
 	}
 }
 
+func TestPrepareStillPassesDeprecatedUntrustedApproval(t *testing.T) {
+	args, _, _, err := New().prepare(Request{Prompt: "x", Approval: ApprovalUntrusted})
+	require.NoError(t, err)
+	assert.Contains(t, args, `approval_policy="untrusted"`)
+}
+
 func TestPrepareResumeArgs(t *testing.T) {
 	args, stdin, cleanup, err := New().prepare(Request{
 		Prompt:             "continue",
@@ -441,7 +447,7 @@ func TestPrepareResumeArgs(t *testing.T) {
 		ResumeAll:          true,
 		Persistent:         true,
 		Sandbox:            SandboxDangerFullAccess,
-		Approval:           ApprovalUntrusted,
+		Approval:           ApprovalOnRequest,
 		CyberAccessProgram: CyberAccessStandard,
 		Effort:             "low",
 	})
@@ -458,7 +464,7 @@ func TestPrepareResumeArgs(t *testing.T) {
 	assert.Contains(t, args, "--all")
 	assert.Contains(t, args, "thread-id")
 	assert.Contains(t, args, `sandbox_mode="danger-full-access"`)
-	assert.Contains(t, args, `approval_policy="untrusted"`)
+	assert.Contains(t, args, `approval_policy="on-request"`)
 	assert.NotContains(t, args, "--ephemeral")
 	assert.Equal(t, "-", args[len(args)-1])
 }
