@@ -198,7 +198,7 @@ public static class CodexAccount
             RedirectStandardError = true,
             UseShellExecute = false,
         };
-        foreach (var arg in new[] { "-s", "read-only", "-a", "untrusted", "app-server", "--stdio" })
+        foreach (var arg in new[] { "-s", "read-only", "-a", "never", "app-server", "--stdio" })
         {
             startInfo.ArgumentList.Add(arg);
         }

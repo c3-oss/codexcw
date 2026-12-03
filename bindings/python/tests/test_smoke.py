@@ -523,7 +523,7 @@ def test_get_account_usage_reads_limits(tmp_path):
         "-s",
         "read-only",
         "-a",
-        "untrusted",
+        "never",
         "app-server",
         "--stdio",
     ]

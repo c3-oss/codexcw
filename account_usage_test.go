@@ -76,7 +76,7 @@ done
 	assert.Contains(t, string(usage.RawAccount), "stub@example.com")
 
 	args := readArgs(t, argsFile)
-	assert.Equal(t, []string{"-s", "read-only", "-a", "untrusted", "app-server", "--stdio"}, args)
+	assert.Equal(t, []string{"-s", "read-only", "-a", "never", "app-server", "--stdio"}, args)
 
 	envBytes, err := os.ReadFile(envFile)
 	require.NoError(t, err)

@@ -102,14 +102,7 @@ done
     let args = read_args(&fake.args_file);
     assert_eq!(
         args,
-        [
-            "-s",
-            "read-only",
-            "-a",
-            "untrusted",
-            "app-server",
-            "--stdio"
-        ]
+        ["-s", "read-only", "-a", "never", "app-server", "--stdio"]
     );
     assert_eq!(
         std::fs::read_to_string(&fake.stdin_file).unwrap(),

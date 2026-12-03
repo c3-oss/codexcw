@@ -539,7 +539,7 @@ done
     '-s',
     'read-only',
     '-a',
-    'untrusted',
+    'never',
     'app-server',
     '--stdio',
   ])

@@ -78,7 +78,7 @@ public sealed class AccountUsageTests : IDisposable
         Assert.Contains("stub@example.com", usage.RawAccount, StringComparison.Ordinal);
 
         Assert.Equal(
-            new[] { "-s", "read-only", "-a", "untrusted", "app-server", "--stdio" },
+            new[] { "-s", "read-only", "-a", "never", "app-server", "--stdio" },
             _dir.ReadArgs());
         Assert.Equal(codexHome, File.ReadAllText(envFile).Trim());
     }
