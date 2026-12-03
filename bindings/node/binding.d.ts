@@ -261,6 +261,7 @@ export interface JsRequest {
   addDirs?: Array<string>
   images?: Array<string>
   model?: string
+  effort?: string
   profile?: string
   sandbox?: string
   approval?: string

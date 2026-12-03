@@ -82,6 +82,12 @@ type Request struct {
 	// Model overrides the selected agent's model for this run.
 	Model string
 
+	// Effort sets the reasoning effort for this run. Codex receives it as the
+	// model_reasoning_effort config value and Claude as --effort; the grok
+	// agent rejects it. The value is passed through unchecked because the
+	// accepted levels depend on the agent version and the selected model.
+	Effort string
+
 	// Profile selects a Codex config profile or Grok agent.
 	Profile string
 

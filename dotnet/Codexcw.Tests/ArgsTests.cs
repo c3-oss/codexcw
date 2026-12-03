@@ -39,6 +39,7 @@ public sealed class CodexArgsTests
             AddDirs = ["/other"],
             Images = ["image.png"],
             Model = "gpt-test",
+            Effort = "xhigh",
             Profile = "work",
             Sandbox = SandboxMode.WorkspaceWrite,
             Approval = ApprovalPolicy.OnRequest,
@@ -70,7 +71,7 @@ public sealed class CodexArgsTests
             foreach (var want in new[]
             {
                 "exec", "--json", "--color", "never", "--strict-config", "-m", "gpt-test",
-                "-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
+                "model_reasoning_effort=\"xhigh\"", "-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
                 "image.png", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
                 "--ignore-rules", "--cyber-access-program", "daybreak_blue",
                 "--sandbox", "workspace-write", "-c", "approval_policy=\"on-request\"",
@@ -87,6 +88,21 @@ public sealed class CodexArgsTests
         }
     }
 
+    [Theory]
+    [InlineData("ultra", "model_reasoning_effort=\"ultra\"")]
+    [InlineData("a\"b\\c", "model_reasoning_effort=\"a\\\"b\\\\c\"")]
+    public void EffortPassesAnyLevelAsQuotedConfig(string effort, string want)
+    {
+        var args = Prepare(new Request { Prompt = "x", Effort = effort }).Args.ToList();
+        var index = args.IndexOf(want);
+        Assert.NotEqual(-1, index);
+        Assert.Equal("-c", args[index - 1]);
+
+        Assert.DoesNotContain(
+            Prepare(new Request { Prompt = "x" }).Args,
+            arg => arg.Contains("model_reasoning_effort", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ResumeArgsUseConfigOverrides()
     {
@@ -99,11 +115,13 @@ public sealed class CodexArgsTests
             Sandbox = SandboxMode.DangerFullAccess,
             Approval = ApprovalPolicy.Untrusted,
             CyberAccessProgram = CyberAccessProgram.Standard,
+            Effort = "low",
         });
         var args = prepared.Args;
 
         Assert.Equal("exec", args[0]);
         Assert.Equal("resume", args[1]);
+        Assert.Contains("model_reasoning_effort=\"low\"", args);
         var programIndex = args.ToList().IndexOf("--cyber-access-program");
         Assert.NotEqual(-1, programIndex);
         Assert.Equal("standard", args[programIndex + 1]);
@@ -181,6 +199,7 @@ public sealed class ClaudeArgsTests
             Dir = "/work",
             AddDirs = ["/other"],
             Model = ClaudeModels.Opus,
+            Effort = "max",
             PermissionMode = PermissionMode.AcceptEdits,
             AllowedTools = ["Bash(git *)", "Edit"],
             DisallowedTools = ["WebSearch"],
@@ -192,7 +211,7 @@ public sealed class ClaudeArgsTests
         foreach (var want in new[]
         {
             "-p", "--output-format", "stream-json", "--verbose",
-            "--model", "opus", "--permission-mode", "acceptEdits",
+            "--model", "opus", "--effort", "max", "--permission-mode", "acceptEdits",
             "--allowed-tools", "Bash(git *)", "Edit", "--disallowed-tools", "WebSearch",
             "--dangerously-skip-permissions", "--add-dir", "/other",
             "--json-schema", """{"type":"object"}""",

@@ -284,6 +284,24 @@ _, _ = runner.Run(ctx, codexcw.Request{
 })
 ```
 
+## Reasoning effort
+
+`Effort` sets the reasoning effort for one run. Codex receives it as
+`-c model_reasoning_effort="<level>"` (new runs and resume) and Claude as
+`--effort <level>`. The value is passed through unchecked: Codex accepts a
+different set of levels per model (`codex debug models` lists each model's
+`supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok has no
+effort option, so a grok runner returns `ErrInvalidRequest` when it is set. A raw
+`model_reasoning_effort` config override is passed after it and wins.
+
+```go
+_, _ = runner.Run(ctx, codexcw.Request{
+	Prompt: "...",
+	Effort: "high",
+})
+```
+
 ## Cyber access program
 
 `CyberAccessProgram` passes `--cyber-access-program` to Codex, on new runs and
@@ -352,8 +370,9 @@ _, _ = runner.Run(ctx, codexcw.Request{
 ```
 
 Claude runs support `Dir` (applied as the process working directory),
-`AddDirs`, `OutputSchema`/`OutputSchemaPath` (passed as `--json-schema`), and
-`DangerouslyBypassSandbox` (passed as `--dangerously-skip-permissions`).
+`AddDirs`, `Effort` (passed as `--effort`), `OutputSchema`/`OutputSchemaPath`
+(passed as `--json-schema`), and `DangerouslyBypassSandbox` (passed as
+`--dangerously-skip-permissions`).
 `PermissionMode`, `AllowedTools`, and `DisallowedTools` are claude-only;
 codex-only fields (`Sandbox`, `Approval`, `Profile`, `Config`, `Images`,
 feature flags) return `ErrInvalidRequest` on a claude runner.
@@ -424,7 +443,7 @@ reasoning token count, so `ReasoningOutputTokens` is zero.
 
 Grok supports `Dir`, `Model`, `Profile`, sandbox/approval/permission controls,
 tool filters, output schemas, resume, environment variables, and the full
-bypass flag. `AddDirs`, `Images`, `Config`, `Enable`, `Disable`, `StrictConfig`,
+bypass flag. `Effort`, `AddDirs`, `Images`, `Config`, `Enable`, `Disable`, `StrictConfig`,
 `IgnoreUserConfig`, `IgnoreRules`, `CyberAccessProgram`, `RequireGitRepo`,
 `OutputLastMessagePath`, `DangerouslyBypassHooks`, and `ResumeAll` return
 `ErrInvalidRequest` because Grok has no equivalent option.

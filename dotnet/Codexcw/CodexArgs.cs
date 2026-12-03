@@ -122,6 +122,11 @@ internal static class CodexArgs
             args.Add("-m");
             args.Add(request.Model);
         }
+        if (!string.IsNullOrEmpty(request.Effort))
+        {
+            args.Add("-c");
+            args.Add($"model_reasoning_effort={TomlString(request.Effort)}");
+        }
         if (!string.IsNullOrEmpty(request.Profile) && !resume)
         {
             args.Add("-p");
@@ -247,6 +252,10 @@ internal static class CodexArgs
         }
         await stdin.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
+
+    private static string TomlString(string value) =>
+        "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
 
     private static async Task CopyStdinAsync(Stream source, Stream stdin, CancellationToken cancellationToken)
     {

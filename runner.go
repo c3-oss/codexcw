@@ -616,6 +616,9 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 	if req.Model != "" {
 		args = append(args, "-m", req.Model)
 	}
+	if req.Effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+tomlString(req.Effort))
+	}
 	if req.Profile != "" && !resume {
 		args = append(args, "-p", req.Profile)
 	}
@@ -682,6 +685,12 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 		args = append(args, "-c", override.String())
 	}
 	return args
+}
+
+var tomlStringEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+
+func tomlString(value string) string {
+	return `"` + tomlStringEscaper.Replace(value) + `"`
 }
 
 func promptReader(req Request) io.Reader {

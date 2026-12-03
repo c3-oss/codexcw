@@ -203,6 +203,21 @@ await runner.run({
 await runner.run({ prompt: '...', model: 'o3', profile: 'work' })
 ```
 
+## Reasoning effort
+
+`effort` sets the reasoning effort for one run. Codex receives it as
+`-c model_reasoning_effort="<level>"` (new runs and resume) and Claude as
+`--effort <level>`. The value is passed through unchecked: Codex accepts a
+different set of levels per model (`codex debug models` lists each model's
+`supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok has no
+effort option, so a grok runner rejects with an `invalidRequest` error when it is set. A raw
+`model_reasoning_effort` config override is passed after it and wins.
+
+```ts
+await runner.run({ prompt: '...', effort: 'high' })
+```
+
 ## Cyber access program
 
 `cyberAccessProgram` passes `--cyber-access-program` to Codex, on new runs and
@@ -263,8 +278,9 @@ await runner.run({
 ```
 
 Claude runs support `dir` (applied as the process working directory),
-`addDirs`, `outputSchema`/`outputSchemaPath` (passed as `--json-schema`), and
-`dangerouslyBypassSandbox` (passed as `--dangerously-skip-permissions`).
+`addDirs`, `effort` (passed as `--effort`), `outputSchema`/`outputSchemaPath`
+(passed as `--json-schema`), and `dangerouslyBypassSandbox` (passed as
+`--dangerously-skip-permissions`).
 `permissionMode`, `allowedTools`, and `disallowedTools` are claude-only;
 codex-only fields (`sandbox`, `approval`, `profile`, `config`, `images`,
 feature flags) reject with an `invalidRequest` error on a claude runner.
@@ -310,7 +326,7 @@ not change its invocation. Grok does not expose an account-usage helper.
 
 The prompt and `stdin` string are buffered into the temporary prompt file
 before launch. Grok's Messages stream reports reasoning text but no separate
-reasoning token count, so `reasoningOutputTokens` is zero. `addDirs`, `images`,
+reasoning token count, so `reasoningOutputTokens` is zero. `effort`, `addDirs`, `images`,
 `config`, `enable`, `disable`, `strictConfig`, `ignoreUserConfig`, `ignoreRules`,
 `cyberAccessProgram`, `requireGitRepo`, `outputLastMessagePath`, `dangerouslyBypassHooks`, and
 `resumeAll` reject with an `invalidRequest` error because Grok has no

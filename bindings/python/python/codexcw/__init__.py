@@ -240,6 +240,10 @@ class Request:
     resume_last: bool = False
     resume_all: bool = False
     cyber_access_program: Optional[CyberAccessProgram] = None
+    # Codex ``model_reasoning_effort`` or Claude ``--effort``, passed through
+    # unchecked; the grok agent rejects it. Appended last to keep positional
+    # construction of earlier fields stable.
+    effort: Optional[str] = None
 
 
 @dataclass

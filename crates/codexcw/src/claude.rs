@@ -34,6 +34,10 @@ pub(crate) fn prepare_claude(req: &Request) -> Result<Prepared, Error> {
         args.push("--model".to_string());
         args.push(model);
     }
+    if let Some(effort) = nonempty(&req.effort) {
+        args.push("--effort".to_string());
+        args.push(effort);
+    }
     if let Some(mode) = nonempty(&req.permission_mode) {
         args.push("--permission-mode".to_string());
         args.push(mode);
@@ -730,6 +734,7 @@ mod tests {
         let req = Request {
             prompt: "diga oi".to_string(),
             model: Some("haiku".to_string()),
+            effort: Some("max".to_string()),
             permission_mode: Some("acceptEdits".to_string()),
             allowed_tools: vec!["Bash(git *)".to_string()],
             disallowed_tools: vec!["WebSearch".to_string()],
@@ -748,6 +753,8 @@ mod tests {
             "--verbose",
             "--model",
             "haiku",
+            "--effort",
+            "max",
             "--permission-mode",
             "acceptEdits",
             "--allowed-tools",

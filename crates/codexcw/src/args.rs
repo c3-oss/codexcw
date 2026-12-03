@@ -145,6 +145,10 @@ fn append_common_args(
         args.push("-m".to_string());
         args.push(model);
     }
+    if let Some(effort) = nonempty(&req.effort) {
+        args.push("-c".to_string());
+        args.push(format!("model_reasoning_effort={}", toml_string(&effort)));
+    }
     if !resume {
         if let Some(profile) = nonempty(&req.profile) {
             args.push("-p".to_string());
@@ -237,6 +241,10 @@ pub(crate) fn prompt_bytes(req: &Request) -> Vec<u8> {
     }
 }
 
+fn toml_string(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
 pub(crate) fn nonempty(value: &Option<String>) -> Option<String> {
     value.as_ref().filter(|v| !v.is_empty()).cloned()
 }
@@ -278,6 +286,7 @@ mod tests {
             add_dirs: vec!["/other".to_string()],
             images: vec!["image.png".to_string()],
             model: Some("gpt-test".to_string()),
+            effort: Some("xhigh".to_string()),
             profile: Some("work".to_string()),
             sandbox: Some(SandboxMode::WorkspaceWrite),
             approval: Some(ApprovalPolicy::OnRequest),
@@ -313,6 +322,7 @@ mod tests {
             "--strict-config",
             "-m",
             "gpt-test",
+            r#"model_reasoning_effort="xhigh""#,
             "-p",
             "work",
             "--enable",
@@ -347,6 +357,25 @@ mod tests {
     }
 
     #[test]
+    fn passes_any_effort_as_quoted_config() {
+        let (s, a) = defaults();
+        for (effort, want) in [
+            ("ultra", r#"model_reasoning_effort="ultra""#),
+            (r#"a"b\c"#, r#"model_reasoning_effort="a\"b\\c""#),
+        ] {
+            let prepared = prepare(&Request::new("x").effort(effort), s, a).unwrap();
+            let index = prepared.args.iter().position(|arg| arg == want).unwrap();
+            assert_eq!(prepared.args[index - 1], "-c");
+        }
+
+        let prepared = prepare(&Request::new("x"), s, a).unwrap();
+        assert!(!prepared
+            .args
+            .iter()
+            .any(|arg| arg.contains("model_reasoning_effort")));
+    }
+
+    #[test]
     fn builds_resume_args() {
         let (s, a) = defaults();
         let req = Request {
@@ -357,12 +386,14 @@ mod tests {
             sandbox: Some(SandboxMode::DangerFullAccess),
             approval: Some(ApprovalPolicy::Untrusted),
             cyber_access_program: Some(CyberAccessProgram::Standard),
+            effort: Some("low".to_string()),
             ..Default::default()
         };
         let prepared = prepare(&req, s, a).unwrap();
         let args = &prepared.args;
         assert_eq!(args[0], "exec");
         assert_eq!(args[1], "resume");
+        assert!(args.contains(&r#"model_reasoning_effort="low""#.to_string()));
         let program_index = args
             .iter()
             .position(|a| a == "--cyber-access-program")

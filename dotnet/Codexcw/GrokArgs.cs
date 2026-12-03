@@ -137,6 +137,7 @@ internal static class GrokArgs
 
         var unsupported = new (bool Set, string Name)[]
         {
+            (!string.IsNullOrEmpty(request.Effort), "effort"),
             (request.AddDirs.Count > 0, "add dirs"),
             (request.Images.Count > 0, "images"),
             (request.Config.Count > 0, "config overrides"),

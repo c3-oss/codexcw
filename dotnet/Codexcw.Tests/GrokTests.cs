@@ -179,6 +179,12 @@ public sealed class GrokArgsTests
             Prompt = "x",
             CyberAccessProgram = CyberAccessProgram.Standard,
         }));
+        var effort = Assert.Throws<InvalidRequestException>(() => Prepare(new Request
+        {
+            Prompt = "x",
+            Effort = "high",
+        }));
+        Assert.Contains("effort is not supported by the grok agent", effort.Message, StringComparison.Ordinal);
         Assert.Throws<InvalidRequestException>(() => Prepare(new Request
         {
             Prompt = "x",

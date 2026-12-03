@@ -365,6 +365,7 @@ func TestPrepareBuildsAdvancedArgs(t *testing.T) {
 		AddDirs:                []string{"/other"},
 		Images:                 []string{"image.png"},
 		Model:                  "gpt-test",
+		Effort:                 "xhigh",
 		Profile:                "work",
 		Sandbox:                SandboxWorkspaceWrite,
 		Approval:               ApprovalOnRequest,
@@ -398,7 +399,7 @@ func TestPrepareBuildsAdvancedArgs(t *testing.T) {
 
 	for _, want := range []string{
 		"exec", "--json", "--color", "never", "--strict-config", "-m", "gpt-test",
-		"-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
+		`model_reasoning_effort="xhigh"`, "-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
 		"image.png", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
 		"--ignore-rules", "--cyber-access-program", "daybreak_blue",
 		"--sandbox", "workspace-write", "-c", `approval_policy="on-request"`,
@@ -406,6 +407,30 @@ func TestPrepareBuildsAdvancedArgs(t *testing.T) {
 		"-o", "last.txt", `foo.bar="baz"`, "raw=true", "-",
 	} {
 		assert.Contains(t, args, want)
+	}
+}
+
+func TestPrepareEffortPassesAnyLevelAsQuotedConfig(t *testing.T) {
+	for _, tt := range []struct {
+		effort string
+		want   string
+	}{
+		{effort: "ultra", want: `model_reasoning_effort="ultra"`},
+		{effort: `a"b\c`, want: `model_reasoning_effort="a\"b\\c"`},
+	} {
+		t.Run(tt.effort, func(t *testing.T) {
+			args, _, _, err := New().prepare(Request{Prompt: "x", Effort: tt.effort})
+			require.NoError(t, err)
+			effortIndex := indexOf(args, tt.want)
+			require.NotEqual(t, -1, effortIndex)
+			assert.Equal(t, "-c", args[effortIndex-1])
+		})
+	}
+
+	args, _, _, err := New().prepare(Request{Prompt: "x"})
+	require.NoError(t, err)
+	for _, arg := range args {
+		assert.NotContains(t, arg, "model_reasoning_effort")
 	}
 }
 
@@ -418,10 +443,12 @@ func TestPrepareResumeArgs(t *testing.T) {
 		Sandbox:            SandboxDangerFullAccess,
 		Approval:           ApprovalUntrusted,
 		CyberAccessProgram: CyberAccessStandard,
+		Effort:             "low",
 	})
 	require.NoError(t, err)
 	require.Nil(t, cleanup)
 	require.NotNil(t, stdin)
+	assert.Contains(t, args, `model_reasoning_effort="low"`)
 
 	assert.Equal(t, "exec", args[0])
 	assert.Equal(t, "resume", args[1])

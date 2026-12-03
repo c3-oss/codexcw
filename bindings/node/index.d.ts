@@ -232,6 +232,11 @@ export interface Request {
   addDirs?: string[]
   images?: string[]
   model?: string
+  /**
+   * Reasoning effort: Codex `model_reasoning_effort`, Claude `--effort`.
+   * Passed through unchecked; the grok agent rejects it.
+   */
+  effort?: string
   profile?: string
   sandbox?: SandboxMode
   approval?: ApprovalPolicy

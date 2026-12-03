@@ -65,6 +65,9 @@ func (r *Runner) prepareClaude(req Request) (_ []string, _ io.Reader, cleanup fu
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
+	if req.Effort != "" {
+		args = append(args, "--effort", req.Effort)
+	}
 	if req.PermissionMode != "" {
 		args = append(args, "--permission-mode", string(req.PermissionMode))
 	}

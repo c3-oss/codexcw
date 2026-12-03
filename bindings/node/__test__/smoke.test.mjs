@@ -159,6 +159,27 @@ test('claude and grok agents reject cyberAccessProgram', async () => {
   }
 })
 
+test('effort is passed to codex as model_reasoning_effort', async () => {
+  const { runner, argsFile } = runnerWithCapture()
+
+  await runner.run({ prompt: 'x', effort: 'ultra' })
+
+  const args = readFileSync(argsFile, 'utf8').trim().split('\n')
+  const index = args.indexOf('model_reasoning_effort="ultra"')
+  assert.notEqual(index, -1)
+  assert.equal(args[index - 1], '-c')
+})
+
+test('grok agent rejects effort', async () => {
+  const runner = new Runner({ agent: 'grok', executable: fakeGrok })
+  await assert.rejects(runner.run({ prompt: 'x', effort: 'high' }), (err) => {
+    assert.ok(err instanceof CodexcwError)
+    assert.equal(err.kind, 'invalidRequest')
+    assert.match(err.message, /effort is not supported by the grok agent/)
+    return true
+  })
+})
+
 test('invalid agent is rejected instead of falling back to codex', () => {
   assert.throws(
     () => new Runner({ agent: 'unknown-agent' }),
@@ -210,6 +231,7 @@ test('claude agent normalizes stream-json events', async () => {
   const result = await runner.run({
     prompt: 'create hello.txt',
     model: ClaudeModel.Haiku,
+    effort: 'high',
     permissionMode: PermissionMode.AcceptEdits,
   })
 
@@ -263,6 +285,7 @@ test('claude agent normalizes stream-json events', async () => {
   assert.ok(args.includes('--verbose'))
   assert.ok(args.includes('--model'))
   assert.ok(args.includes('haiku'))
+  assert.equal(args[args.indexOf('--effort') + 1], 'high')
   assert.ok(args.includes('--permission-mode'))
   assert.ok(args.includes('acceptEdits'))
   assert.ok(args.includes('--no-session-persistence'))

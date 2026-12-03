@@ -25,6 +25,11 @@ internal static class ClaudeArgs
             args.Add("--model");
             args.Add(request.Model);
         }
+        if (!string.IsNullOrEmpty(request.Effort))
+        {
+            args.Add("--effort");
+            args.Add(request.Effort);
+        }
         if (request.PermissionMode is { } mode)
         {
             args.Add("--permission-mode");

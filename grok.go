@@ -123,6 +123,7 @@ func validateGrokRequest(req Request) error {
 		set  bool
 		name string
 	}{
+		{req.Effort != "", "effort"},
 		{len(req.AddDirs) > 0, "add dirs"},
 		{len(req.Images) > 0, "images"},
 		{len(req.Config) > 0, "config overrides"},

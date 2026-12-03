@@ -124,6 +124,14 @@ public sealed record Request
     /// <summary>Overrides the selected agent's model for this run.</summary>
     public string? Model { get; init; }
 
+    /// <summary>
+    /// Sets the reasoning effort for this run. Codex receives it as the
+    /// <c>model_reasoning_effort</c> config value and Claude as <c>--effort</c>;
+    /// the grok agent rejects it. The value is passed through unchecked because
+    /// the accepted levels depend on the agent version and the selected model.
+    /// </summary>
+    public string? Effort { get; init; }
+
     /// <summary>Selects a Codex config profile or Grok agent.</summary>
     public string? Profile { get; init; }
 

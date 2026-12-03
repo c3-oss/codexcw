@@ -141,7 +141,13 @@ fn validate_grok_request(req: &Request) -> Result<(), Error> {
         ));
     }
 
-    let unsupported: [(bool, &str); 13] = [
+    let unsupported: [(bool, &str); 14] = [
+        (
+            req.effort
+                .as_deref()
+                .is_some_and(|effort| !effort.is_empty()),
+            "effort",
+        ),
         (!req.add_dirs.is_empty(), "add dirs"),
         (!req.images.is_empty(), "images"),
         (!req.config.is_empty(), "config overrides"),
@@ -313,6 +319,7 @@ mod tests {
                 cyber_access_program: Some(crate::request::CyberAccessProgram::Standard),
                 ..Default::default()
             },
+            Request::new("x").effort("high"),
             Request {
                 prompt: "x".to_string(),
                 approval: Some(ApprovalPolicy::Never),

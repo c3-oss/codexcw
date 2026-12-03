@@ -293,6 +293,21 @@ runner.run(Request {
 }).await?;
 ```
 
+## Reasoning effort
+
+`effort` sets the reasoning effort for one run. Codex receives it as
+`-c model_reasoning_effort="<level>"` (new runs and resume) and Claude as
+`--effort <level>`. The value is passed through unchecked: Codex accepts a
+different set of levels per model (`codex debug models` lists each model's
+`supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok has no
+effort option, so a grok runner returns `Error::InvalidRequest` when it is set. A raw
+`model_reasoning_effort` config override is passed after it and wins.
+
+```rust
+runner.run(Request::new("...").effort("high")).await?;
+```
+
 ## Cyber access program
 
 `cyber_access_program` passes `--cyber-access-program` to Codex, on new runs
@@ -382,7 +397,8 @@ let _ = runner
 ```
 
 Claude runs support `dir` (applied as the process working directory),
-`add_dirs`, `output_schema`/`output_schema_path` (passed as `--json-schema`),
+`add_dirs`, `effort` (passed as `--effort`),
+`output_schema`/`output_schema_path` (passed as `--json-schema`),
 and `dangerously_bypass_sandbox` (passed as
 `--dangerously-skip-permissions`). `permission_mode`, `allowed_tools`, and
 `disallowed_tools` are claude-only; codex-only fields (`sandbox`, `approval`,
@@ -435,7 +451,7 @@ not change its invocation. Grok does not expose an account-usage helper.
 The prompt and `stdin` bytes are buffered into the temporary prompt file before
 the process starts. Grok's Messages stream reports reasoning text but no
 separate reasoning token count, so `reasoning_output_tokens` is zero.
-`add_dirs`, `images`, `config`, `enable`, `disable`, `strict_config`,
+`effort`, `add_dirs`, `images`, `config`, `enable`, `disable`, `strict_config`,
 `ignore_user_config`, `ignore_rules`, `cyber_access_program`, `require_git_repo`,
 `output_last_message_path`, `dangerously_bypass_hooks`, and `resume_all` return
 `Error::InvalidRequest` because Grok has no equivalent option.
