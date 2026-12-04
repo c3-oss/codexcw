@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace C3OSS.Codexcw;
@@ -260,7 +261,7 @@ internal static class CodexArgs
         {
             if (ch < ' ' || ch == '\u007f')
             {
-                result.Append($"\\u{(int)ch:x4}");
+                result.Append(CultureInfo.InvariantCulture, $"\\u{(int)ch:x4}");
             }
             else
             {
