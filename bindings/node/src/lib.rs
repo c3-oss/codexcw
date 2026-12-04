@@ -312,6 +312,7 @@ pub struct JsRequest {
     pub add_dirs: Option<Vec<String>>,
     pub images: Option<Vec<String>>,
     pub model: Option<String>,
+    pub effort: Option<String>,
     pub profile: Option<String>,
     pub sandbox: Option<String>,
     pub approval: Option<String>,
@@ -364,6 +365,7 @@ fn parse_sandbox(value: &str) -> Result<SandboxMode, JsError> {
     }
 }
 
+#[allow(deprecated)]
 fn parse_approval(value: &str) -> Result<ApprovalPolicy, JsError> {
     match value {
         "untrusted" => Ok(ApprovalPolicy::Untrusted),
@@ -423,6 +425,7 @@ fn to_core_request(req: JsRequest) -> Result<Request, JsError> {
         add_dirs: req.add_dirs.unwrap_or_default(),
         images: req.images.unwrap_or_default(),
         model: req.model,
+        effort: req.effort,
         profile: req.profile,
         sandbox,
         approval,

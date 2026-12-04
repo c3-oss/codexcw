@@ -32,6 +32,9 @@ impl std::fmt::Display for SandboxMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ApprovalPolicy {
     /// Ask before commands outside Codex's trusted set.
+    #[deprecated(
+        note = "Codex 0.167 and newer refuse approval_policy=\"untrusted\"; use OnRequest or Never for Codex runs"
+    )]
     Untrusted,
     /// Work in the sandbox and request approval on demand.
     OnRequest,
@@ -41,6 +44,7 @@ pub enum ApprovalPolicy {
 
 impl ApprovalPolicy {
     /// Returns the wire string for this approval policy.
+    #[allow(deprecated)]
     pub fn as_str(&self) -> &'static str {
         match self {
             ApprovalPolicy::Untrusted => "untrusted",
@@ -92,6 +96,8 @@ pub mod claude_model {
     pub const SONNET: &str = "sonnet";
     /// The latest Claude Opus model.
     pub const OPUS: &str = "opus";
+    /// The latest Claude Fable model.
+    pub const FABLE: &str = "fable";
 }
 
 /// Permission modes accepted by Claude and Grok.
@@ -157,6 +163,11 @@ pub struct Request {
     pub images: Vec<String>,
     /// Model override for this run.
     pub model: Option<String>,
+    /// Reasoning effort for this run: Codex receives it as the
+    /// `model_reasoning_effort` config value and Claude as `--effort`; the
+    /// grok agent receives --reasoning-effort. The value is passed through unchecked because
+    /// the accepted levels depend on the agent version and the selected model.
+    pub effort: Option<String>,
     /// Codex config profile or Grok agent name.
     pub profile: Option<String>,
     /// Sandbox policy override (Codex and Grok).
@@ -231,6 +242,12 @@ impl Request {
     /// Sets the model override.
     pub fn model(mut self, model: impl Into<String>) -> Self {
         self.model = Some(model.into());
+        self
+    }
+
+    /// Sets the reasoning effort.
+    pub fn effort(mut self, effort: impl Into<String>) -> Self {
+        self.effort = Some(effort.into());
         self
     }
 

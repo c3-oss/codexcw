@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace C3OSS.Codexcw;
@@ -121,6 +122,11 @@ internal static class CodexArgs
         {
             args.Add("-m");
             args.Add(request.Model);
+        }
+        if (!string.IsNullOrEmpty(request.Effort))
+        {
+            args.Add("-c");
+            args.Add($"model_reasoning_effort={TomlString(request.Effort)}");
         }
         if (!string.IsNullOrEmpty(request.Profile) && !resume)
         {
@@ -246,6 +252,27 @@ internal static class CodexArgs
             }
         }
         await stdin.FlushAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static string TomlString(string value)
+    {
+        var result = new StringBuilder().Append('"');
+        foreach (var ch in value)
+        {
+            if (ch < ' ' || ch == '\u007f')
+            {
+                result.Append(CultureInfo.InvariantCulture, $"\\u{(int)ch:x4}");
+            }
+            else
+            {
+                if (ch is '"' or '\\')
+                {
+                    result.Append('\\');
+                }
+                result.Append(ch);
+            }
+        }
+        return result.Append('"').ToString();
     }
 
     private static async Task CopyStdinAsync(Stream source, Stream stdin, CancellationToken cancellationToken)

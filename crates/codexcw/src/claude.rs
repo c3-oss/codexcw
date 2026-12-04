@@ -34,6 +34,10 @@ pub(crate) fn prepare_claude(req: &Request) -> Result<Prepared, Error> {
         args.push("--model".to_string());
         args.push(model);
     }
+    if let Some(effort) = nonempty(&req.effort) {
+        args.push("--effort".to_string());
+        args.push(effort);
+    }
     if let Some(mode) = nonempty(&req.permission_mode) {
         args.push("--permission-mode".to_string());
         args.push(mode);
@@ -715,13 +719,22 @@ fn item_completed(base: &Event, item: Item) -> Event {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::request::Request;
+    use crate::request::{claude_model, Request};
+
+    #[test]
+    fn claude_model_aliases_match_the_cli() {
+        assert_eq!(claude_model::HAIKU, "haiku");
+        assert_eq!(claude_model::SONNET, "sonnet");
+        assert_eq!(claude_model::OPUS, "opus");
+        assert_eq!(claude_model::FABLE, "fable");
+    }
 
     #[test]
     fn builds_claude_args() {
         let req = Request {
             prompt: "diga oi".to_string(),
             model: Some("haiku".to_string()),
+            effort: Some("max".to_string()),
             permission_mode: Some("acceptEdits".to_string()),
             allowed_tools: vec!["Bash(git *)".to_string()],
             disallowed_tools: vec!["WebSearch".to_string()],
@@ -740,6 +753,8 @@ mod tests {
             "--verbose",
             "--model",
             "haiku",
+            "--effort",
+            "max",
             "--permission-mode",
             "acceptEdits",
             "--allowed-tools",

@@ -108,6 +108,13 @@ await runner.run({ prompt: '...', sandbox: 'danger-full-access' })
 await runner.run({ prompt: '...', sandbox: 'workspace-write', approval: 'on-request' })
 ```
 
+`'untrusted'` is deprecated. Codex 0.167 and newer refuse
+`approval_policy="untrusted"` and exit before the run starts (the exit error's
+captured stderr holds Codex's "no longer supported" message), so use
+`'on-request'` or `'never'` for Codex runs. The value is still passed through
+for older Codex releases, and Grok runs still map it to Grok's `default`
+permission mode.
+
 ## ⚠️ Bypass sandbox and approvals
 
 > **Danger.** `dangerouslyBypassSandbox` runs Codex with
@@ -203,6 +210,21 @@ await runner.run({
 await runner.run({ prompt: '...', model: 'o3', profile: 'work' })
 ```
 
+## Reasoning effort
+
+`effort` sets the reasoning effort for one run. Codex receives it as
+`-c model_reasoning_effort="<level>"` (new runs and resume) and Claude as
+`--effort <level>`. The value is passed through unchecked: Codex accepts a
+different set of levels per model (`codex debug models` lists each model's
+`supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok receives
+`--reasoning-effort <level>`. A raw
+`model_reasoning_effort` config override is passed after it and wins.
+
+```ts
+await runner.run({ prompt: '...', effort: 'high' })
+```
+
 ## Cyber access program
 
 `cyberAccessProgram` passes `--cyber-access-program` to Codex, on new runs and
@@ -235,7 +257,7 @@ const runner = new Runner({ agent: 'claude' })
 
 const result = await runner.run({
   prompt: 'crie um arquivo TODO.md',
-  model: ClaudeModel.Haiku, // 'haiku', 'sonnet', or 'opus'
+  model: ClaudeModel.Haiku, // 'haiku', 'sonnet', 'opus', or 'fable'
   permissionMode: PermissionMode.AcceptEdits,
 })
 
@@ -263,8 +285,9 @@ await runner.run({
 ```
 
 Claude runs support `dir` (applied as the process working directory),
-`addDirs`, `outputSchema`/`outputSchemaPath` (passed as `--json-schema`), and
-`dangerouslyBypassSandbox` (passed as `--dangerously-skip-permissions`).
+`addDirs`, `effort` (passed as `--effort`), `outputSchema`/`outputSchemaPath`
+(passed as `--json-schema`), and `dangerouslyBypassSandbox` (passed as
+`--dangerously-skip-permissions`).
 `permissionMode`, `allowedTools`, and `disallowedTools` are claude-only;
 codex-only fields (`sandbox`, `approval`, `profile`, `config`, `images`,
 feature flags) reject with an `invalidRequest` error on a claude runner.

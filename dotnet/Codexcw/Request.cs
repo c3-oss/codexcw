@@ -30,6 +30,12 @@ public enum SandboxMode
 public enum ApprovalPolicy
 {
     /// <summary>Asks before commands outside Codex's trusted set.</summary>
+    /// <remarks>
+    /// Codex 0.167 and newer refuse <c>approval_policy="untrusted"</c>. It is still
+    /// passed through for older Codex releases, and Grok runs still map it to
+    /// Grok's default permission mode.
+    /// </remarks>
+    [Obsolete("Codex 0.167 and newer refuse approval_policy=\"untrusted\"; use OnRequest or Never for Codex runs.")]
     Untrusted,
 
     /// <summary>Lets Codex work in the sandbox and request approval.</summary>
@@ -85,6 +91,9 @@ public static class ClaudeModels
 
     /// <summary>Selects the latest Claude Opus model.</summary>
     public const string Opus = "opus";
+
+    /// <summary>Selects the latest Claude Fable model.</summary>
+    public const string Fable = "fable";
 }
 
 /// <summary>One -c key=value config override.</summary>
@@ -120,6 +129,14 @@ public sealed record Request
 
     /// <summary>Overrides the selected agent's model for this run.</summary>
     public string? Model { get; init; }
+
+    /// <summary>
+    /// Sets the reasoning effort for this run. Codex receives it as the
+    /// <c>model_reasoning_effort</c> config value and Claude as <c>--effort</c>;
+    /// the grok agent receives --reasoning-effort. The value is passed through unchecked because
+    /// the accepted levels depend on the agent version and the selected model.
+    /// </summary>
+    public string? Effort { get; init; }
 
     /// <summary>Selects a Codex config profile or Grok agent.</summary>
     public string? Profile { get; init; }
@@ -214,7 +231,9 @@ internal static class Wire
 
     public static string ToWire(this ApprovalPolicy policy) => policy switch
     {
+#pragma warning disable CS0618
         ApprovalPolicy.Untrusted => "untrusted",
+#pragma warning restore CS0618
         ApprovalPolicy.OnRequest => "on-request",
         ApprovalPolicy.Never => "never",
         _ => throw new InvalidRequestException($"unknown approval policy {(int)policy}"),

@@ -21,6 +21,11 @@ type ApprovalPolicy string
 
 const (
 	// ApprovalUntrusted asks before commands outside Codex's trusted set.
+	//
+	// Deprecated: Codex 0.167 and newer refuse approval_policy="untrusted"
+	// and exit before the run starts; use ApprovalOnRequest or ApprovalNever
+	// for Codex runs. It is still passed through for older Codex releases, and
+	// Grok runs still map it to Grok's default permission mode.
 	ApprovalUntrusted ApprovalPolicy = "untrusted"
 
 	// ApprovalOnRequest lets Codex work in the sandbox and request approval.
@@ -81,6 +86,12 @@ type Request struct {
 
 	// Model overrides the selected agent's model for this run.
 	Model string
+
+	// Effort sets the reasoning effort for this run. Codex receives it as the
+	// model_reasoning_effort config value and Claude as --effort; the grok
+	// agent receives --reasoning-effort. The value is passed through unchecked because the
+	// accepted levels depend on the agent version and the selected model.
+	Effort string
 
 	// Profile selects a Codex config profile or Grok agent.
 	Profile string

@@ -131,6 +131,7 @@ func TestGrokPrepareBuildsAdvancedArgsAndBuffersStdin(t *testing.T) {
 		Stdin:           strings.NewReader("extra"),
 		Dir:             "/work",
 		Model:           "grok-code-fast-1",
+		Effort:          "high",
 		Profile:         "reviewer",
 		Sandbox:         SandboxWorkspaceWrite,
 		PermissionMode:  PermissionAcceptEdits,
@@ -146,6 +147,7 @@ func TestGrokPrepareBuildsAdvancedArgsAndBuffersStdin(t *testing.T) {
 	for _, expected := range []string{
 		"--cwd", "/work",
 		"--model", "grok-code-fast-1",
+		"--reasoning-effort", "high",
 		"--agent", "reviewer",
 		"--sandbox", "workspace",
 		"--permission-mode", "acceptEdits",

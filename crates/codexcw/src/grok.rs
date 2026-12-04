@@ -54,6 +54,10 @@ pub(crate) fn prepare_grok(
         args.push("--model".to_string());
         args.push(model);
     }
+    if let Some(effort) = nonempty(&req.effort) {
+        args.push("--reasoning-effort".to_string());
+        args.push(effort);
+    }
     if let Some(profile) = nonempty(&req.profile) {
         args.push("--agent".to_string());
         args.push(profile);
@@ -179,6 +183,7 @@ fn grok_sandbox(sandbox: SandboxMode) -> &'static str {
     }
 }
 
+#[allow(deprecated)]
 fn grok_approval(approval: ApprovalPolicy) -> &'static str {
     match approval {
         ApprovalPolicy::Never => "dontAsk",
@@ -232,6 +237,7 @@ mod tests {
                 stdin: Some(b"extra".to_vec()),
                 dir: Some("/work".to_string()),
                 model: Some("grok-4.6".to_string()),
+                effort: Some("high".to_string()),
                 profile: Some("reviewer".to_string()),
                 sandbox: Some(SandboxMode::WorkspaceWrite),
                 permission_mode: Some("acceptEdits".to_string()),
@@ -252,6 +258,8 @@ mod tests {
             "/work",
             "--model",
             "grok-4.6",
+            "--reasoning-effort",
+            "high",
             "--agent",
             "reviewer",
             "--sandbox",

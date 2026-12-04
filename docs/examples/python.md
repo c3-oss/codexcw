@@ -154,6 +154,13 @@ runner.run(req)              # sync
 await runner.run(req)        # async
 ```
 
+`"untrusted"` is deprecated. Codex 0.167 and newer refuse
+`approval_policy="untrusted"` and exit before the run starts (the exit error's
+captured stderr holds Codex's "no longer supported" message), so use
+`"on-request"` or `"never"` for Codex runs. The value is still passed through
+for older Codex releases, and Grok runs still map it to Grok's `default`
+permission mode.
+
 ## ⚠️ Bypass sandbox and approvals
 
 > **Danger.** `dangerously_bypass_sandbox` runs Codex with
@@ -257,6 +264,21 @@ runner.run(req)
 await runner.run(req)
 ```
 
+## Reasoning effort
+
+`effort` sets the reasoning effort for one run. Codex receives it as
+`-c model_reasoning_effort="<level>"` (new runs and resume) and Claude as
+`--effort <level>`. The value is passed through unchecked: Codex accepts a
+different set of levels per model (`codex debug models` lists each model's
+`supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok receives
+`--reasoning-effort <level>`. A raw
+`model_reasoning_effort` config override is passed after it and wins.
+
+```python
+runner.run(Request(prompt="...", effort="high"))
+```
+
 ## Cyber access program
 
 `cyber_access_program` passes `--cyber-access-program` to Codex, on new runs
@@ -292,7 +314,7 @@ runner = codexcw.Runner(agent=codexcw.AGENT_CLAUDE)
 result = runner.run(
     codexcw.Request(
         prompt="crie um arquivo TODO.md",
-        model=codexcw.CLAUDE_MODEL_HAIKU,  # "haiku", "sonnet", or "opus"
+        model=codexcw.CLAUDE_MODEL_HAIKU,  # "haiku", "sonnet", "opus", or "fable"
         permission_mode=codexcw.PERMISSION_ACCEPT_EDITS,
     )
 )
@@ -325,7 +347,8 @@ runner.run(
 ```
 
 Claude runs support `dir` (applied as the process working directory),
-`add_dirs`, `output_schema`/`output_schema_path` (passed as `--json-schema`),
+`add_dirs`, `effort` (passed as `--effort`),
+`output_schema`/`output_schema_path` (passed as `--json-schema`),
 and `dangerously_bypass_sandbox` (passed as
 `--dangerously-skip-permissions`). `permission_mode`, `allowed_tools`, and
 `disallowed_tools` are claude-only; codex-only fields (`sandbox`, `approval`,

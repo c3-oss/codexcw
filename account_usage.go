@@ -185,7 +185,7 @@ func GetAccountUsage(ctx context.Context, req AccountUsageRequest) (*AccountUsag
 	}
 
 	// #nosec G204 -- launching the configured Codex executable is the wrapper boundary.
-	cmd := exec.CommandContext(ctx, executable, "-s", "read-only", "-a", "untrusted", "app-server", "--stdio")
+	cmd := exec.CommandContext(ctx, executable, "-s", "read-only", "-a", "never", "app-server", "--stdio")
 	cmd.Env = accountUsageEnv(req.Env)
 	// Bound teardown when killed child processes keep the pipes open.
 	cmd.WaitDelay = time.Second

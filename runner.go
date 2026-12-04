@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -616,6 +617,9 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 	if req.Model != "" {
 		args = append(args, "-m", req.Model)
 	}
+	if req.Effort != "" {
+		args = append(args, "-c", "model_reasoning_effort="+tomlString(req.Effort))
+	}
 	if req.Profile != "" && !resume {
 		args = append(args, "-p", req.Profile)
 	}
@@ -682,6 +686,12 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 		args = append(args, "-c", override.String())
 	}
 	return args
+}
+
+func tomlString(value string) string {
+	// JSON string escapes are valid in TOML. TOML also requires escaping DEL.
+	encoded, _ := json.Marshal(value)
+	return strings.ReplaceAll(string(encoded), "\x7f", `\u007f`)
 }
 
 func promptReader(req Request) io.Reader {

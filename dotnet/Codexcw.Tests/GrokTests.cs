@@ -112,6 +112,7 @@ public sealed class GrokArgsTests
             Stdin = stdin,
             Dir = "/work",
             Model = "grok-code-fast-1",
+            Effort = "high",
             Profile = "reviewer",
             Sandbox = SandboxMode.WorkspaceWrite,
             PermissionMode = PermissionMode.AcceptEdits,
@@ -132,6 +133,7 @@ public sealed class GrokArgsTests
             {
                 "--cwd", "/work",
                 "--model", "grok-code-fast-1",
+                "--reasoning-effort", "high",
                 "--agent", "reviewer",
                 "--sandbox", "workspace",
                 "--permission-mode", "acceptEdits",

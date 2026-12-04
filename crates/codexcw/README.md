@@ -12,8 +12,8 @@ Three agents share the same `Event` model:
   skipped.
 - **Claude Code** — `Runner::builder().agent(Agent::Claude)` — spawns
   `claude -p --output-format stream-json` and normalizes its events into the
-  same `Event` model, with model selection via the `haiku`/`sonnet`/`opus`
-  aliases (`claude_model`).
+  same `Event` model, with model selection via the
+  `haiku`/`sonnet`/`opus`/`fable` aliases (`claude_model`).
 - **Grok Build** — `Runner::builder().agent(Agent::Grok)` — uses
   `--no-auto-update` with `streaming-messages-json` and normalizes
   Messages-compatible events and tools into the same model. New runs default

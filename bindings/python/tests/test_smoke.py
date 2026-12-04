@@ -184,6 +184,23 @@ def test_claude_and_grok_agents_reject_cyber_access_program(agent, executable):
     assert "cyber access program is not supported" in str(excinfo.value)
 
 
+def test_effort_is_passed_to_codex_as_model_reasoning_effort(tmp_path):
+    runner, args_file, _ = _runner_with_capture(tmp_path)
+
+    runner.run(Request(prompt="x", effort="ultra"))
+
+    args = args_file.read_text().strip().split("\n")
+    index = args.index('model_reasoning_effort="ultra"')
+    assert args[index - 1] == "-c"
+
+
+def test_effort_is_appended_after_existing_request_fields():
+    fields = list(Request.__dataclass_fields__)
+
+    assert fields.index("cyber_access_program") == 29
+    assert fields.index("effort") == 30
+
+
 def test_invalid_agent_is_rejected_instead_of_falling_back_to_codex():
     with pytest.raises(CodexcwError) as excinfo:
         Runner(agent="unknown-agent")
@@ -227,6 +244,7 @@ def test_claude_agent_normalizes_events(tmp_path):
         Request(
             prompt="create hello.txt",
             model=codexcw.CLAUDE_MODEL_HAIKU,
+            effort="high",
             permission_mode=codexcw.PERMISSION_ACCEPT_EDITS,
         )
     )
@@ -274,9 +292,18 @@ def test_claude_agent_normalizes_events(tmp_path):
     assert "--verbose" in args
     assert "--model" in args
     assert "haiku" in args
+    assert args[args.index("--effort") + 1] == "high"
     assert "--permission-mode" in args
     assert "acceptEdits" in args
     assert "--no-session-persistence" in args
+
+
+def test_claude_model_aliases_match_the_cli():
+    assert codexcw.CLAUDE_MODEL_HAIKU == "haiku"
+    assert codexcw.CLAUDE_MODEL_SONNET == "sonnet"
+    assert codexcw.CLAUDE_MODEL_OPUS == "opus"
+    assert codexcw.CLAUDE_MODEL_FABLE == "fable"
+    assert "CLAUDE_MODEL_FABLE" in codexcw.__all__
 
 
 def test_claude_agent_rejects_codex_only_fields(tmp_path):
@@ -320,6 +347,7 @@ def test_grok_agent_normalizes_streaming_messages(tmp_path):
         Request(
             prompt="inspect",
             stdin="extra context",
+            effort="high",
             allowed_tools=["Bash(git *)"],
         )
     )
@@ -356,6 +384,7 @@ def test_grok_agent_normalizes_streaming_messages(tmp_path):
         "Bash(git *)",
     ]:
         assert expected in args
+    assert args[args.index("--reasoning-effort") + 1] == "high"
     prompt_index = args.index("--prompt-file")
     assert not Path(args[prompt_index + 1]).exists()
 
@@ -486,7 +515,7 @@ def test_get_account_usage_reads_limits(tmp_path):
         "-s",
         "read-only",
         "-a",
-        "untrusted",
+        "never",
         "app-server",
         "--stdio",
     ]

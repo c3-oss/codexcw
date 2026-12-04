@@ -243,6 +243,7 @@ func TestClaudePrepareBuildsAdvancedArgs(t *testing.T) {
 		Dir:                      "/work",
 		AddDirs:                  []string{"/other"},
 		Model:                    ClaudeModelOpus,
+		Effort:                   "max",
 		PermissionMode:           PermissionAcceptEdits,
 		AllowedTools:             []string{"Bash(git *)", "Edit"},
 		DisallowedTools:          []string{"WebSearch"},
@@ -261,7 +262,7 @@ func TestClaudePrepareBuildsAdvancedArgs(t *testing.T) {
 
 	for _, want := range []string{
 		"-p", "--output-format", "stream-json", "--verbose",
-		"--model", "opus", "--permission-mode", "acceptEdits",
+		"--model", "opus", "--effort", "max", "--permission-mode", "acceptEdits",
 		"--allowed-tools", "Bash(git *)", "Edit", "--disallowed-tools", "WebSearch",
 		"--dangerously-skip-permissions", "--add-dir", "/other",
 		"--json-schema", `{"type":"object"}`,
@@ -275,6 +276,13 @@ func TestClaudePrepareBuildsAdvancedArgs(t *testing.T) {
 func TestClaudePermissionModeConstants(t *testing.T) {
 	assert.Equal(t, PermissionMode("auto"), PermissionAuto)
 	assert.Equal(t, PermissionMode("manual"), PermissionManual)
+}
+
+func TestClaudeModelAliases(t *testing.T) {
+	assert.Equal(t, "haiku", ClaudeModelHaiku)
+	assert.Equal(t, "sonnet", ClaudeModelSonnet)
+	assert.Equal(t, "opus", ClaudeModelOpus)
+	assert.Equal(t, "fable", ClaudeModelFable)
 }
 
 func TestUnknownAgentIsRejectedBeforeStartingAProcess(t *testing.T) {

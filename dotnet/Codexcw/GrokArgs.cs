@@ -57,6 +57,11 @@ internal static class GrokArgs
             args.Add("--model");
             args.Add(request.Model);
         }
+        if (!string.IsNullOrEmpty(request.Effort))
+        {
+            args.Add("--reasoning-effort");
+            args.Add(request.Effort);
+        }
         if (!string.IsNullOrEmpty(request.Profile))
         {
             args.Add("--agent");
@@ -172,7 +177,9 @@ internal static class GrokArgs
     private static string GrokApproval(ApprovalPolicy policy) => policy switch
     {
         ApprovalPolicy.Never => "dontAsk",
+#pragma warning disable CS0618
         ApprovalPolicy.Untrusted or ApprovalPolicy.OnRequest => "default",
+#pragma warning restore CS0618
         _ => throw new InvalidRequestException($"unknown approval policy {(int)policy}"),
     };
 

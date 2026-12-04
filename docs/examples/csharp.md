@@ -176,6 +176,13 @@ await runner.RunAsync(new Request
 });
 ```
 
+`ApprovalPolicy.Untrusted` is deprecated. Codex 0.167 and newer refuse
+`approval_policy="untrusted"` and exit before the run starts (the exit error's
+captured stderr holds Codex's "no longer supported" message), so use
+`ApprovalPolicy.OnRequest` or `ApprovalPolicy.Never` for Codex runs. The value
+is still passed through for older Codex releases, and Grok runs still map it to
+Grok's `default` permission mode.
+
 ## ⚠️ Bypass sandbox and approvals
 
 > **Danger.** `DangerouslyBypassSandbox` runs Codex with
@@ -303,6 +310,21 @@ await runner.RunAsync(new Request
 });
 ```
 
+## Reasoning effort
+
+`Effort` sets the reasoning effort for one run. Codex receives it as
+`-c model_reasoning_effort="<level>"` (new runs and resume) and Claude as
+`--effort <level>`. The value is passed through unchecked: Codex accepts a
+different set of levels per model (`codex debug models` lists each model's
+`supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok receives
+`--reasoning-effort <level>`. A raw
+`model_reasoning_effort` config override is passed after it and wins.
+
+```csharp
+await runner.RunAsync(new Request { Prompt = "...", Effort = "high" });
+```
+
 ## Cyber access program
 
 `CyberAccessProgram` passes `--cyber-access-program` to Codex, on new runs and
@@ -338,7 +360,7 @@ var runner = new Runner(new RunnerOptions { Agent = Agent.Claude });
 var result = await runner.RunAsync(new Request
 {
     Prompt = "crie um arquivo TODO.md",
-    Model = ClaudeModels.Haiku, // "haiku", "sonnet", or "opus"
+    Model = ClaudeModels.Haiku, // "haiku", "sonnet", "opus", or "fable"
     PermissionMode = PermissionMode.AcceptEdits,
 });
 
@@ -366,8 +388,9 @@ await runner.RunAsync(new Request
 ```
 
 Claude runs support `Dir` (applied as the process working directory),
-`AddDirs`, `OutputSchema`/`OutputSchemaPath` (passed as `--json-schema`), and
-`DangerouslyBypassSandbox` (passed as `--dangerously-skip-permissions`).
+`AddDirs`, `Effort` (passed as `--effort`), `OutputSchema`/`OutputSchemaPath`
+(passed as `--json-schema`), and `DangerouslyBypassSandbox` (passed as
+`--dangerously-skip-permissions`).
 `PermissionMode`, `AllowedTools`, and `DisallowedTools` are claude-only;
 codex-only fields (`Sandbox`, `Approval`, `Profile`, `Config`, `Images`,
 feature flags) throw `InvalidRequestException` on a claude runner.

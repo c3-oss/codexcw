@@ -39,6 +39,7 @@ public sealed class CodexArgsTests
             AddDirs = ["/other"],
             Images = ["image.png"],
             Model = "gpt-test",
+            Effort = "xhigh",
             Profile = "work",
             Sandbox = SandboxMode.WorkspaceWrite,
             Approval = ApprovalPolicy.OnRequest,
@@ -70,7 +71,7 @@ public sealed class CodexArgsTests
             foreach (var want in new[]
             {
                 "exec", "--json", "--color", "never", "--strict-config", "-m", "gpt-test",
-                "-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
+                "model_reasoning_effort=\"xhigh\"", "-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
                 "image.png", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
                 "--ignore-rules", "--cyber-access-program", "daybreak_blue",
                 "--sandbox", "workspace-write", "-c", "approval_policy=\"on-request\"",
@@ -87,6 +88,31 @@ public sealed class CodexArgsTests
         }
     }
 
+    [Theory]
+    [InlineData("a\n\u0001\u007f", "model_reasoning_effort=\"a\\u000a\\u0001\\u007f\"")]
+    [InlineData("ultra", "model_reasoning_effort=\"ultra\"")]
+    [InlineData("a\"b\\c", "model_reasoning_effort=\"a\\\"b\\\\c\"")]
+    public void EffortPassesAnyLevelAsQuotedConfig(string effort, string want)
+    {
+        var args = Prepare(new Request { Prompt = "x", Effort = effort }).Args.ToList();
+        var index = args.IndexOf(want);
+        Assert.NotEqual(-1, index);
+        Assert.Equal("-c", args[index - 1]);
+
+        Assert.DoesNotContain(
+            Prepare(new Request { Prompt = "x" }).Args,
+            arg => arg.Contains("model_reasoning_effort", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DeprecatedUntrustedApprovalIsStillPassedThrough()
+    {
+#pragma warning disable CS0618
+        var args = Prepare(new Request { Prompt = "x", Approval = ApprovalPolicy.Untrusted }).Args;
+#pragma warning restore CS0618
+        Assert.Contains("approval_policy=\"untrusted\"", args);
+    }
+
     [Fact]
     public void ResumeArgsUseConfigOverrides()
     {
@@ -97,20 +123,22 @@ public sealed class CodexArgsTests
             ResumeAll = true,
             Persistent = true,
             Sandbox = SandboxMode.DangerFullAccess,
-            Approval = ApprovalPolicy.Untrusted,
+            Approval = ApprovalPolicy.OnRequest,
             CyberAccessProgram = CyberAccessProgram.Standard,
+            Effort = "low",
         });
         var args = prepared.Args;
 
         Assert.Equal("exec", args[0]);
         Assert.Equal("resume", args[1]);
+        Assert.Contains("model_reasoning_effort=\"low\"", args);
         var programIndex = args.ToList().IndexOf("--cyber-access-program");
         Assert.NotEqual(-1, programIndex);
         Assert.Equal("standard", args[programIndex + 1]);
         Assert.Contains("--all", args);
         Assert.Contains("thread-id", args);
         Assert.Contains("sandbox_mode=\"danger-full-access\"", args);
-        Assert.Contains("approval_policy=\"untrusted\"", args);
+        Assert.Contains("approval_policy=\"on-request\"", args);
         Assert.DoesNotContain("--ephemeral", args);
         Assert.DoesNotContain("--color", args);
         Assert.Equal("-", args[^1]);
@@ -181,6 +209,7 @@ public sealed class ClaudeArgsTests
             Dir = "/work",
             AddDirs = ["/other"],
             Model = ClaudeModels.Opus,
+            Effort = "max",
             PermissionMode = PermissionMode.AcceptEdits,
             AllowedTools = ["Bash(git *)", "Edit"],
             DisallowedTools = ["WebSearch"],
@@ -192,7 +221,7 @@ public sealed class ClaudeArgsTests
         foreach (var want in new[]
         {
             "-p", "--output-format", "stream-json", "--verbose",
-            "--model", "opus", "--permission-mode", "acceptEdits",
+            "--model", "opus", "--effort", "max", "--permission-mode", "acceptEdits",
             "--allowed-tools", "Bash(git *)", "Edit", "--disallowed-tools", "WebSearch",
             "--dangerously-skip-permissions", "--add-dir", "/other",
             "--json-schema", """{"type":"object"}""",
@@ -268,6 +297,15 @@ public sealed class ClaudeArgsTests
     public void ValidationRequiresPrompt()
     {
         Assert.Throws<PromptRequiredException>(() => ClaudeArgs.Prepare(new Request()));
+    }
+
+    [Fact]
+    public void ModelAliasesMatchTheCli()
+    {
+        Assert.Equal("haiku", ClaudeModels.Haiku);
+        Assert.Equal("sonnet", ClaudeModels.Sonnet);
+        Assert.Equal("opus", ClaudeModels.Opus);
+        Assert.Equal("fable", ClaudeModels.Fable);
     }
 }
 

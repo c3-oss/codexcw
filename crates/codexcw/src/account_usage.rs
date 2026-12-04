@@ -287,14 +287,7 @@ pub async fn get_account_usage(req: AccountUsageRequest) -> Result<AccountUsage,
     let request_timeout = req.timeout.unwrap_or(REQUEST_TIMEOUT);
 
     let mut child = Command::new(executable)
-        .args([
-            "-s",
-            "read-only",
-            "-a",
-            "untrusted",
-            "app-server",
-            "--stdio",
-        ])
+        .args(["-s", "read-only", "-a", "never", "app-server", "--stdio"])
         .envs(env)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

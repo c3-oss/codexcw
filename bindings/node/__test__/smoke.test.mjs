@@ -159,6 +159,17 @@ test('claude and grok agents reject cyberAccessProgram', async () => {
   }
 })
 
+test('effort is passed to codex as model_reasoning_effort', async () => {
+  const { runner, argsFile } = runnerWithCapture()
+
+  await runner.run({ prompt: 'x', effort: 'ultra' })
+
+  const args = readFileSync(argsFile, 'utf8').trim().split('\n')
+  const index = args.indexOf('model_reasoning_effort="ultra"')
+  assert.notEqual(index, -1)
+  assert.equal(args[index - 1], '-c')
+})
+
 test('invalid agent is rejected instead of falling back to codex', () => {
   assert.throws(
     () => new Runner({ agent: 'unknown-agent' }),
@@ -210,6 +221,7 @@ test('claude agent normalizes stream-json events', async () => {
   const result = await runner.run({
     prompt: 'create hello.txt',
     model: ClaudeModel.Haiku,
+    effort: 'high',
     permissionMode: PermissionMode.AcceptEdits,
   })
 
@@ -263,9 +275,18 @@ test('claude agent normalizes stream-json events', async () => {
   assert.ok(args.includes('--verbose'))
   assert.ok(args.includes('--model'))
   assert.ok(args.includes('haiku'))
+  assert.equal(args[args.indexOf('--effort') + 1], 'high')
   assert.ok(args.includes('--permission-mode'))
   assert.ok(args.includes('acceptEdits'))
   assert.ok(args.includes('--no-session-persistence'))
+})
+
+test('ClaudeModel lists the claude --model aliases', () => {
+  assert.deepEqual(
+    { ...ClaudeModel },
+    { Haiku: 'haiku', Sonnet: 'sonnet', Opus: 'opus', Fable: 'fable' },
+  )
+  assert.ok(Object.isFrozen(ClaudeModel))
 })
 
 test('claude agent rejects codex-only fields', async () => {
@@ -314,6 +335,7 @@ test('grok agent normalizes streaming-messages-json events', async () => {
   const result = await runner.run({
     prompt: 'inspect',
     stdin: 'extra context',
+    effort: 'high',
     allowedTools: ['Bash(git *)'],
   })
 
@@ -348,6 +370,7 @@ test('grok agent normalizes streaming-messages-json events', async () => {
   ]) {
     assert.ok(args.includes(expected))
   }
+  assert.equal(args[args.indexOf('--reasoning-effort') + 1], 'high')
   const promptIndex = args.indexOf('--prompt-file')
   assert.equal(existsSync(args[promptIndex + 1]), false)
 })
@@ -508,7 +531,7 @@ done
     '-s',
     'read-only',
     '-a',
-    'untrusted',
+    'never',
     'app-server',
     '--stdio',
   ])

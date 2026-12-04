@@ -44,6 +44,7 @@ __all__ = [
     "AGENT_CLAUDE",
     "AGENT_CODEX",
     "AGENT_GROK",
+    "CLAUDE_MODEL_FABLE",
     "CLAUDE_MODEL_HAIKU",
     "CLAUDE_MODEL_OPUS",
     "CLAUDE_MODEL_SONNET",
@@ -90,6 +91,10 @@ __all__ = [
 ]
 
 # String literals accepted by ``Request.sandbox`` and ``Request.approval``.
+# The ``untrusted`` approval is deprecated: Codex 0.167 and newer refuse it and
+# exit before the run starts, so use ``on-request`` or ``never`` for Codex runs.
+# It is still passed through for older Codex releases, and Grok runs still map
+# it to Grok's default permission mode.
 SandboxMode = str
 ApprovalPolicy = str
 
@@ -110,6 +115,7 @@ AGENT_GROK = "grok"
 CLAUDE_MODEL_HAIKU = "haiku"
 CLAUDE_MODEL_SONNET = "sonnet"
 CLAUDE_MODEL_OPUS = "opus"
+CLAUDE_MODEL_FABLE = "fable"
 
 # Permission modes accepted by the claude agent's ``Request.permission_mode``.
 PERMISSION_ACCEPT_EDITS = "acceptEdits"
@@ -238,6 +244,10 @@ class Request:
     resume_last: bool = False
     resume_all: bool = False
     cyber_access_program: Optional[CyberAccessProgram] = None
+    # Codex ``model_reasoning_effort`` or Claude ``--effort``, passed through
+    # unchecked; the grok agent receives --reasoning-effort. Appended last to keep positional
+    # construction of earlier fields stable.
+    effort: Optional[str] = None
 
 
 @dataclass

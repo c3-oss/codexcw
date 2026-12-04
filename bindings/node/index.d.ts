@@ -6,7 +6,14 @@ export type Agent = 'codex' | 'claude' | 'grok'
 /** Sandbox policy passed to Codex or Grok. */
 export type SandboxMode = 'read-only' | 'workspace-write' | 'danger-full-access'
 
-/** Approval policy mapped to Codex or Grok permissions. */
+/**
+ * Approval policy mapped to Codex or Grok permissions.
+ *
+ * `'untrusted'` is deprecated: Codex 0.167 and newer refuse it and exit before
+ * the run starts, so use `'on-request'` or `'never'` for Codex runs. It is still
+ * passed through for older Codex releases, and Grok runs still map it to
+ * Grok's default permission mode.
+ */
 export type ApprovalPolicy = 'untrusted' | 'on-request' | 'never'
 
 /** Cyber access program requested from Codex. */
@@ -26,6 +33,7 @@ export declare const ClaudeModel: {
   readonly Haiku: 'haiku'
   readonly Sonnet: 'sonnet'
   readonly Opus: 'opus'
+  readonly Fable: 'fable'
 }
 
 /** Permission modes accepted by the claude agent's `permissionMode` field. */
@@ -231,6 +239,11 @@ export interface Request {
   addDirs?: string[]
   images?: string[]
   model?: string
+  /**
+   * Reasoning effort: Codex `model_reasoning_effort`, Claude `--effort`.
+   * Passed through unchecked; the grok agent receives --reasoning-effort.
+   */
+  effort?: string
   profile?: string
   sandbox?: SandboxMode
   approval?: ApprovalPolicy

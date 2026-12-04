@@ -365,6 +365,7 @@ func TestPrepareBuildsAdvancedArgs(t *testing.T) {
 		AddDirs:                []string{"/other"},
 		Images:                 []string{"image.png"},
 		Model:                  "gpt-test",
+		Effort:                 "xhigh",
 		Profile:                "work",
 		Sandbox:                SandboxWorkspaceWrite,
 		Approval:               ApprovalOnRequest,
@@ -398,7 +399,7 @@ func TestPrepareBuildsAdvancedArgs(t *testing.T) {
 
 	for _, want := range []string{
 		"exec", "--json", "--color", "never", "--strict-config", "-m", "gpt-test",
-		"-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
+		`model_reasoning_effort="xhigh"`, "-p", "work", "--enable", "feature-a", "--disable", "feature-b", "-i",
 		"image.png", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
 		"--ignore-rules", "--cyber-access-program", "daybreak_blue",
 		"--sandbox", "workspace-write", "-c", `approval_policy="on-request"`,
@@ -409,6 +410,37 @@ func TestPrepareBuildsAdvancedArgs(t *testing.T) {
 	}
 }
 
+func TestPrepareEffortPassesAnyLevelAsQuotedConfig(t *testing.T) {
+	for _, tt := range []struct {
+		effort string
+		want   string
+	}{
+		{effort: "a\n\x01\x7f", want: `model_reasoning_effort="a\n\u0001\u007f"`},
+		{effort: "ultra", want: `model_reasoning_effort="ultra"`},
+		{effort: `a"b\c`, want: `model_reasoning_effort="a\"b\\c"`},
+	} {
+		t.Run(tt.effort, func(t *testing.T) {
+			args, _, _, err := New().prepare(Request{Prompt: "x", Effort: tt.effort})
+			require.NoError(t, err)
+			effortIndex := indexOf(args, tt.want)
+			require.NotEqual(t, -1, effortIndex)
+			assert.Equal(t, "-c", args[effortIndex-1])
+		})
+	}
+
+	args, _, _, err := New().prepare(Request{Prompt: "x"})
+	require.NoError(t, err)
+	for _, arg := range args {
+		assert.NotContains(t, arg, "model_reasoning_effort")
+	}
+}
+
+func TestPrepareStillPassesDeprecatedUntrustedApproval(t *testing.T) {
+	args, _, _, err := New().prepare(Request{Prompt: "x", Approval: ApprovalUntrusted})
+	require.NoError(t, err)
+	assert.Contains(t, args, `approval_policy="untrusted"`)
+}
+
 func TestPrepareResumeArgs(t *testing.T) {
 	args, stdin, cleanup, err := New().prepare(Request{
 		Prompt:             "continue",
@@ -416,12 +448,14 @@ func TestPrepareResumeArgs(t *testing.T) {
 		ResumeAll:          true,
 		Persistent:         true,
 		Sandbox:            SandboxDangerFullAccess,
-		Approval:           ApprovalUntrusted,
+		Approval:           ApprovalOnRequest,
 		CyberAccessProgram: CyberAccessStandard,
+		Effort:             "low",
 	})
 	require.NoError(t, err)
 	require.Nil(t, cleanup)
 	require.NotNil(t, stdin)
+	assert.Contains(t, args, `model_reasoning_effort="low"`)
 
 	assert.Equal(t, "exec", args[0])
 	assert.Equal(t, "resume", args[1])
@@ -431,7 +465,7 @@ func TestPrepareResumeArgs(t *testing.T) {
 	assert.Contains(t, args, "--all")
 	assert.Contains(t, args, "thread-id")
 	assert.Contains(t, args, `sandbox_mode="danger-full-access"`)
-	assert.Contains(t, args, `approval_policy="untrusted"`)
+	assert.Contains(t, args, `approval_policy="on-request"`)
 	assert.NotContains(t, args, "--ephemeral")
 	assert.Equal(t, "-", args[len(args)-1])
 }
