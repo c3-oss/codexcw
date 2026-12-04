@@ -165,7 +165,7 @@ pub struct Request {
     pub model: Option<String>,
     /// Reasoning effort for this run: Codex receives it as the
     /// `model_reasoning_effort` config value and Claude as `--effort`; the
-    /// grok agent rejects it. The value is passed through unchecked because
+    /// grok agent receives --reasoning-effort. The value is passed through unchecked because
     /// the accepted levels depend on the agent version and the selected model.
     pub effort: Option<String>,
     /// Codex config profile or Grok agent name.

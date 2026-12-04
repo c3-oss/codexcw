@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -687,10 +688,10 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 	return args
 }
 
-var tomlStringEscaper = strings.NewReplacer(`\`, `\\`, `"`, `\"`)
-
 func tomlString(value string) string {
-	return `"` + tomlStringEscaper.Replace(value) + `"`
+	// JSON string escapes are valid in TOML. TOML also requires escaping DEL.
+	encoded, _ := json.Marshal(value)
+	return strings.ReplaceAll(string(encoded), "\x7f", `\u007f`)
 }
 
 func promptReader(req Request) io.Reader {

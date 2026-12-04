@@ -89,6 +89,7 @@ public sealed class CodexArgsTests
     }
 
     [Theory]
+    [InlineData("a\n\u0001\u007f", "model_reasoning_effort=\"a\\u000a\\u0001\\u007f\"")]
     [InlineData("ultra", "model_reasoning_effort=\"ultra\"")]
     [InlineData("a\"b\\c", "model_reasoning_effort=\"a\\\"b\\\\c\"")]
     public void EffortPassesAnyLevelAsQuotedConfig(string effort, string want)

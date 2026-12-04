@@ -53,6 +53,9 @@ func (r *Runner) prepareGrok(req Request) (_ []string, _ io.Reader, cleanup func
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
+	if req.Effort != "" {
+		args = append(args, "--reasoning-effort", req.Effort)
+	}
 	if req.Profile != "" {
 		args = append(args, "--agent", req.Profile)
 	}
@@ -123,7 +126,6 @@ func validateGrokRequest(req Request) error {
 		set  bool
 		name string
 	}{
-		{req.Effort != "", "effort"},
 		{len(req.AddDirs) > 0, "add dirs"},
 		{len(req.Images) > 0, "images"},
 		{len(req.Config) > 0, "config overrides"},

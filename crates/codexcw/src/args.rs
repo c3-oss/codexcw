@@ -242,7 +242,10 @@ pub(crate) fn prompt_bytes(req: &Request) -> Vec<u8> {
 }
 
 fn toml_string(value: &str) -> String {
-    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+    // JSON string escapes are valid in TOML. TOML also requires escaping DEL.
+    serde_json::to_string(value)
+        .expect("serializing a string is infallible")
+        .replace('\x7f', "\\u007f")
 }
 
 pub(crate) fn nonempty(value: &Option<String>) -> Option<String> {
@@ -360,6 +363,7 @@ mod tests {
     fn passes_any_effort_as_quoted_config() {
         let (s, a) = defaults();
         for (effort, want) in [
+            ("a\n\x01\x7f", r#"model_reasoning_effort="a\n\u0001\u007f""#),
             ("ultra", r#"model_reasoning_effort="ultra""#),
             (r#"a"b\c"#, r#"model_reasoning_effort="a\"b\\c""#),
         ] {

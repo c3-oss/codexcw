@@ -112,6 +112,7 @@ public sealed class GrokArgsTests
             Stdin = stdin,
             Dir = "/work",
             Model = "grok-code-fast-1",
+            Effort = "high",
             Profile = "reviewer",
             Sandbox = SandboxMode.WorkspaceWrite,
             PermissionMode = PermissionMode.AcceptEdits,
@@ -132,6 +133,7 @@ public sealed class GrokArgsTests
             {
                 "--cwd", "/work",
                 "--model", "grok-code-fast-1",
+                "--reasoning-effort", "high",
                 "--agent", "reviewer",
                 "--sandbox", "workspace",
                 "--permission-mode", "acceptEdits",
@@ -179,12 +181,6 @@ public sealed class GrokArgsTests
             Prompt = "x",
             CyberAccessProgram = CyberAccessProgram.Standard,
         }));
-        var effort = Assert.Throws<InvalidRequestException>(() => Prepare(new Request
-        {
-            Prompt = "x",
-            Effort = "high",
-        }));
-        Assert.Contains("effort is not supported by the grok agent", effort.Message, StringComparison.Ordinal);
         Assert.Throws<InvalidRequestException>(() => Prepare(new Request
         {
             Prompt = "x",

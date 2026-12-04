@@ -57,6 +57,11 @@ internal static class GrokArgs
             args.Add("--model");
             args.Add(request.Model);
         }
+        if (!string.IsNullOrEmpty(request.Effort))
+        {
+            args.Add("--reasoning-effort");
+            args.Add(request.Effort);
+        }
         if (!string.IsNullOrEmpty(request.Profile))
         {
             args.Add("--agent");
@@ -137,7 +142,6 @@ internal static class GrokArgs
 
         var unsupported = new (bool Set, string Name)[]
         {
-            (!string.IsNullOrEmpty(request.Effort), "effort"),
             (request.AddDirs.Count > 0, "add dirs"),
             (request.Images.Count > 0, "images"),
             (request.Config.Count > 0, "config overrides"),

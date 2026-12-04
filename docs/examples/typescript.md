@@ -217,8 +217,8 @@ await runner.run({ prompt: '...', model: 'o3', profile: 'work' })
 `--effort <level>`. The value is passed through unchecked: Codex accepts a
 different set of levels per model (`codex debug models` lists each model's
 `supported_reasoning_levels`, such as `low` through `max` or `ultra`), and
-Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok has no
-effort option, so a grok runner rejects with an `invalidRequest` error when it is set. A raw
+Claude Code accepts `low`, `medium`, `high`, `xhigh`, and `max`. Grok receives
+`--reasoning-effort <level>`. A raw
 `model_reasoning_effort` config override is passed after it and wins.
 
 ```ts
@@ -333,7 +333,7 @@ not change its invocation. Grok does not expose an account-usage helper.
 
 The prompt and `stdin` string are buffered into the temporary prompt file
 before launch. Grok's Messages stream reports reasoning text but no separate
-reasoning token count, so `reasoningOutputTokens` is zero. `effort`, `addDirs`, `images`,
+reasoning token count, so `reasoningOutputTokens` is zero. `addDirs`, `images`,
 `config`, `enable`, `disable`, `strictConfig`, `ignoreUserConfig`, `ignoreRules`,
 `cyberAccessProgram`, `requireGitRepo`, `outputLastMessagePath`, `dangerouslyBypassHooks`, and
 `resumeAll` reject with an `invalidRequest` error because Grok has no

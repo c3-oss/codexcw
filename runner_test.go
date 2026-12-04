@@ -415,6 +415,7 @@ func TestPrepareEffortPassesAnyLevelAsQuotedConfig(t *testing.T) {
 		effort string
 		want   string
 	}{
+		{effort: "a\n\x01\x7f", want: `model_reasoning_effort="a\n\u0001\u007f"`},
 		{effort: "ultra", want: `model_reasoning_effort="ultra"`},
 		{effort: `a"b\c`, want: `model_reasoning_effort="a\"b\\c"`},
 	} {

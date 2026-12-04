@@ -253,9 +253,26 @@ internal static class CodexArgs
         await stdin.FlushAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private static string TomlString(string value) =>
-        "\"" + value.Replace("\\", "\\\\", StringComparison.Ordinal)
-            .Replace("\"", "\\\"", StringComparison.Ordinal) + "\"";
+    private static string TomlString(string value)
+    {
+        var result = new StringBuilder().Append('"');
+        foreach (var ch in value)
+        {
+            if (ch < ' ' || ch == '\u007f')
+            {
+                result.Append($"\\u{(int)ch:x4}");
+            }
+            else
+            {
+                if (ch is '"' or '\\')
+                {
+                    result.Append('\\');
+                }
+                result.Append(ch);
+            }
+        }
+        return result.Append('"').ToString();
+    }
 
     private static async Task CopyStdinAsync(Stream source, Stream stdin, CancellationToken cancellationToken)
     {

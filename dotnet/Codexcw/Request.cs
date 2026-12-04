@@ -133,7 +133,7 @@ public sealed record Request
     /// <summary>
     /// Sets the reasoning effort for this run. Codex receives it as the
     /// <c>model_reasoning_effort</c> config value and Claude as <c>--effort</c>;
-    /// the grok agent rejects it. The value is passed through unchecked because
+    /// the grok agent receives --reasoning-effort. The value is passed through unchecked because
     /// the accepted levels depend on the agent version and the selected model.
     /// </summary>
     public string? Effort { get; init; }

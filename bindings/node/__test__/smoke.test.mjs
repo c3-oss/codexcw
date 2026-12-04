@@ -170,16 +170,6 @@ test('effort is passed to codex as model_reasoning_effort', async () => {
   assert.equal(args[index - 1], '-c')
 })
 
-test('grok agent rejects effort', async () => {
-  const runner = new Runner({ agent: 'grok', executable: fakeGrok })
-  await assert.rejects(runner.run({ prompt: 'x', effort: 'high' }), (err) => {
-    assert.ok(err instanceof CodexcwError)
-    assert.equal(err.kind, 'invalidRequest')
-    assert.match(err.message, /effort is not supported by the grok agent/)
-    return true
-  })
-})
-
 test('invalid agent is rejected instead of falling back to codex', () => {
   assert.throws(
     () => new Runner({ agent: 'unknown-agent' }),
@@ -345,6 +335,7 @@ test('grok agent normalizes streaming-messages-json events', async () => {
   const result = await runner.run({
     prompt: 'inspect',
     stdin: 'extra context',
+    effort: 'high',
     allowedTools: ['Bash(git *)'],
   })
 
@@ -379,6 +370,7 @@ test('grok agent normalizes streaming-messages-json events', async () => {
   ]) {
     assert.ok(args.includes(expected))
   }
+  assert.equal(args[args.indexOf('--reasoning-effort') + 1], 'high')
   const promptIndex = args.indexOf('--prompt-file')
   assert.equal(existsSync(args[promptIndex + 1]), false)
 })

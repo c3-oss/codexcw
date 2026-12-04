@@ -54,6 +54,10 @@ pub(crate) fn prepare_grok(
         args.push("--model".to_string());
         args.push(model);
     }
+    if let Some(effort) = nonempty(&req.effort) {
+        args.push("--reasoning-effort".to_string());
+        args.push(effort);
+    }
     if let Some(profile) = nonempty(&req.profile) {
         args.push("--agent".to_string());
         args.push(profile);
@@ -141,13 +145,7 @@ fn validate_grok_request(req: &Request) -> Result<(), Error> {
         ));
     }
 
-    let unsupported: [(bool, &str); 14] = [
-        (
-            req.effort
-                .as_deref()
-                .is_some_and(|effort| !effort.is_empty()),
-            "effort",
-        ),
+    let unsupported: [(bool, &str); 13] = [
         (!req.add_dirs.is_empty(), "add dirs"),
         (!req.images.is_empty(), "images"),
         (!req.config.is_empty(), "config overrides"),
@@ -239,6 +237,7 @@ mod tests {
                 stdin: Some(b"extra".to_vec()),
                 dir: Some("/work".to_string()),
                 model: Some("grok-4.6".to_string()),
+                effort: Some("high".to_string()),
                 profile: Some("reviewer".to_string()),
                 sandbox: Some(SandboxMode::WorkspaceWrite),
                 permission_mode: Some("acceptEdits".to_string()),
@@ -259,6 +258,8 @@ mod tests {
             "/work",
             "--model",
             "grok-4.6",
+            "--reasoning-effort",
+            "high",
             "--agent",
             "reviewer",
             "--sandbox",
@@ -320,7 +321,6 @@ mod tests {
                 cyber_access_program: Some(crate::request::CyberAccessProgram::Standard),
                 ..Default::default()
             },
-            Request::new("x").effort("high"),
             Request {
                 prompt: "x".to_string(),
                 approval: Some(ApprovalPolicy::Never),

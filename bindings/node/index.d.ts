@@ -241,7 +241,7 @@ export interface Request {
   model?: string
   /**
    * Reasoning effort: Codex `model_reasoning_effort`, Claude `--effort`.
-   * Passed through unchecked; the grok agent rejects it.
+   * Passed through unchecked; the grok agent receives --reasoning-effort.
    */
   effort?: string
   profile?: string

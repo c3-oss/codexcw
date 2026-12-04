@@ -201,16 +201,6 @@ def test_effort_is_appended_after_existing_request_fields():
     assert fields.index("effort") == 30
 
 
-def test_grok_agent_rejects_effort():
-    runner = Runner(agent=codexcw.AGENT_GROK, executable=str(FAKE_GROK))
-
-    with pytest.raises(CodexcwError) as excinfo:
-        runner.run(Request(prompt="x", effort="high"))
-
-    assert excinfo.value.kind == "invalidRequest"
-    assert "effort is not supported by the grok agent" in str(excinfo.value)
-
-
 def test_invalid_agent_is_rejected_instead_of_falling_back_to_codex():
     with pytest.raises(CodexcwError) as excinfo:
         Runner(agent="unknown-agent")
@@ -357,6 +347,7 @@ def test_grok_agent_normalizes_streaming_messages(tmp_path):
         Request(
             prompt="inspect",
             stdin="extra context",
+            effort="high",
             allowed_tools=["Bash(git *)"],
         )
     )
@@ -393,6 +384,7 @@ def test_grok_agent_normalizes_streaming_messages(tmp_path):
         "Bash(git *)",
     ]:
         assert expected in args
+    assert args[args.index("--reasoning-effort") + 1] == "high"
     prompt_index = args.index("--prompt-file")
     assert not Path(args[prompt_index + 1]).exists()
 
