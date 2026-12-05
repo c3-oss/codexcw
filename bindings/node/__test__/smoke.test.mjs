@@ -663,6 +663,9 @@ test('replays agent stream contracts through the public binding', async () => {
   assert.equal(claude.invocationUsage.totalTokens, 24)
   assert.equal(claude.sessionUsage.totalTokens, 84)
   assert.ok(claude.events.some(e => e.delta))
+  assert.equal(claude.events.at(-1).structuredOutput, undefined)
+  assert.deepEqual(claude.events.filter(e => e.item?.type === 'agent_message').map(e => e.item.text),
+    ['waiting', 'child answer', 'finished'])
   const task = claude.events.find(e => e.task?.usage).task
   assert.equal(task.summary, 'Sample checked')
   assert.deepEqual(task.usage, { durationMs: 120, toolUses: 2, totalTokens: 17 })

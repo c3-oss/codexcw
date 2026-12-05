@@ -14,7 +14,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
     private readonly Dictionary<string, ulong> _blockSequences = [];
     private Usage _invocation = new();
     private readonly HashSet<int> _seenResults = [];
-    private string _lastAgentText = "";
+    private readonly HashSet<(string ParentToolUseId, string Text)> _deliveredText = [];
 
     public ClaudeDecoder(Agent agent = Agent.Claude)
     {
@@ -135,10 +135,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
             switch (block.GetString("type"))
             {
                 case "text":
-                    if (baseEvent.ParentToolUseId.Length == 0)
-                    {
-                        _lastAgentText = block.GetString("text");
-                    }
+                    _deliveredText.Add((baseEvent.ParentToolUseId, block.GetString("text")));
                     events.Add(ItemCompleted(baseEvent, new Item
                     {
                         Id = NextBlockId(messageId),
@@ -259,6 +256,8 @@ internal sealed class ClaudeDecoder : IEventDecoder
 
     private List<Event> DecodeResult(Event baseEvent, JsonElement root)
     {
+        var startupReason = root.GetStrictString("startup_failure_reason");
+        var terminalReason = root.GetStrictString("terminal_reason");
         var usage = ResultUsage(root);
         var index = root.GetStrictNullableInt("result_index");
         baseEvent = baseEvent with { ResultIndex = index, StructuredOutput = root.GetElement("structured_output")?.Clone() };
@@ -297,6 +296,16 @@ internal sealed class ClaudeDecoder : IEventDecoder
         }
         if (root.GetStrictBool("is_error"))
         {
+            var subtype = root.GetStrictString("subtype");
+            var failureReason = startupReason;
+            if (failureReason.Length == 0)
+            {
+                failureReason = terminalReason;
+            }
+            if (failureReason.Length == 0 && subtype != "success")
+            {
+                failureReason = subtype;
+            }
             var message = root.GetStrictString("result");
             if (message.Length == 0 &&
                 root.GetElement("errors") is { ValueKind: JsonValueKind.Array } errors)
@@ -313,9 +322,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
             [
                 baseEvent with
                 {
-                    FailureReason = root.GetElement("startup_failure_reason")?.GetString()
-                        ?? root.GetElement("terminal_reason")?.GetString()
-                        ?? root.GetString("subtype"),
+                    FailureReason = failureReason,
                     Kind = EventKind.TurnFailed,
                     Type = EventTypes.TurnFailed,
                     TurnFailed = new TurnFailedPayload(
@@ -327,12 +334,8 @@ internal sealed class ClaudeDecoder : IEventDecoder
 
         var events = new List<Event>();
         var result = root.GetStrictString("result");
-        if (result.Length > 0 && result != _lastAgentText)
+        if (result.Length > 0 && _deliveredText.Add((baseEvent.ParentToolUseId, result)))
         {
-            if (baseEvent.ParentToolUseId.Length == 0)
-            {
-                _lastAgentText = result;
-            }
             events.Add(ItemCompleted(baseEvent, new Item
             {
                 Id = "result",

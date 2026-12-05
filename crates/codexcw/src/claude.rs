@@ -146,7 +146,7 @@ pub(crate) struct ClaudeDecoder {
     dialect: MessageDialect,
     pending: HashMap<String, Item>,
     block_indexes: HashMap<String, usize>,
-    last_agent_text: String,
+    delivered_text: HashSet<(String, String)>,
     invocation: Usage,
     seen_results: HashSet<i32>,
 }
@@ -173,7 +173,7 @@ impl Default for ClaudeDecoder {
             dialect: MessageDialect::Claude,
             pending: HashMap::new(),
             block_indexes: HashMap::new(),
-            last_agent_text: String::new(),
+            delivered_text: HashSet::new(),
             invocation: Usage::default(),
             seen_results: HashSet::new(),
         }
@@ -366,9 +366,8 @@ impl ClaudeDecoder {
                 serde_json::from_str(raw_block.get()).map_err(|err| err.to_string())?;
             match block.kind.as_str() {
                 "text" => {
-                    if base.parent_tool_use_id.is_empty() {
-                        self.last_agent_text.clone_from(&block.text);
-                    }
+                    self.delivered_text
+                        .insert((base.parent_tool_use_id.clone(), block.text.clone()));
                     events.push(item_completed(
                         &base,
                         Item {
@@ -519,12 +518,16 @@ impl ClaudeDecoder {
             }
         }
         if wire.is_error {
-            base.failure_reason = wire
-                .startup_failure_reason
-                .as_ref()
-                .or(wire.terminal_reason.as_ref())
-                .unwrap_or(&wire.subtype)
-                .clone();
+            base.failure_reason = [
+                wire.startup_failure_reason.as_deref(),
+                wire.terminal_reason.as_deref(),
+                (wire.subtype != "success").then_some(wire.subtype.as_str()),
+            ]
+            .into_iter()
+            .flatten()
+            .find(|s| !s.is_empty())
+            .unwrap_or_default()
+            .to_owned();
             let message = if !result_text.is_empty() {
                 result_text
             } else if !wire.errors.is_empty() {
@@ -545,10 +548,11 @@ impl ClaudeDecoder {
         }
 
         let mut events = Vec::new();
-        if !result_text.is_empty() && result_text != self.last_agent_text {
-            if base.parent_tool_use_id.is_empty() {
-                self.last_agent_text.clone_from(&result_text);
-            }
+        if !result_text.is_empty()
+            && self
+                .delivered_text
+                .insert((base.parent_tool_use_id.clone(), result_text.clone()))
+        {
             events.push(item_completed(
                 &base,
                 Item {
@@ -1310,6 +1314,88 @@ mod tests {
             .unwrap();
         assert_eq!(events.len(), 1);
         assert_eq!(events[0].kind, EventKind::TurnCompleted);
+    }
+
+    #[test]
+    fn result_text_history_by_parent() {
+        let mut decoder = ClaudeDecoder::default();
+        for (line, expected) in [
+            (
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"older"}]}}"#,
+                1,
+            ),
+            (
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"latest"}]}}"#,
+                1,
+            ),
+            (r#"{"type":"result","result":"older"}"#, 0),
+            (r#"{"type":"result","result":"new"}"#, 1),
+            (r#"{"type":"result","result":"new"}"#, 0),
+            (
+                r#"{"type":"result","result":"new","parent_tool_use_id":"child"}"#,
+                1,
+            ),
+            (
+                r#"{"type":"result","result":"new","parent_tool_use_id":"child"}"#,
+                0,
+            ),
+            (
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"child only"}]},"parent_tool_use_id":"child"}"#,
+                1,
+            ),
+            (r#"{"type":"result","result":"child only"}"#, 1),
+        ] {
+            let events = decoder
+                .decode(line.as_bytes(), "run", "", SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert_eq!(
+                events
+                    .iter()
+                    .filter(|ev| ev.item_completed().is_some())
+                    .count(),
+                expected,
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn result_failure_reasons() {
+        let mut decoder = ClaudeDecoder::default();
+        for (line, failed, reason) in [
+            (
+                r#"{"type":"result","is_error":false,"subtype":"success","terminal_reason":"completed"}"#,
+                false,
+                "",
+            ),
+            (
+                r#"{"type":"result","is_error":true,"subtype":"success"}"#,
+                true,
+                "",
+            ),
+            (
+                r#"{"type":"result","is_error":true,"subtype":"error_max_turns","terminal_reason":"","startup_failure_reason":""}"#,
+                true,
+                "error_max_turns",
+            ),
+            (
+                r#"{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"","terminal_reason":"max_turns"}"#,
+                true,
+                "max_turns",
+            ),
+            (
+                r#"{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"resume_target_not_found","terminal_reason":"other"}"#,
+                true,
+                "resume_target_not_found",
+            ),
+        ] {
+            let events = decoder
+                .decode(line.as_bytes(), "run", "", SystemTime::UNIX_EPOCH)
+                .unwrap();
+            assert_eq!(events.len(), 1);
+            assert_eq!(events[0].kind == EventKind::TurnFailed, failed);
+            assert_eq!(events[0].failure_reason, reason, "{line}");
+        }
     }
 
     #[test]

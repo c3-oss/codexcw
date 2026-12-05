@@ -616,3 +616,31 @@ func readArgs(t *testing.T, path string) []string {
 	require.NoError(t, err)
 	return strings.Split(strings.TrimSpace(string(bytes)), "\n")
 }
+
+func TestCodexFinalMessagePhases(t *testing.T) {
+	for _, tc := range []struct{ fixture, message string }{
+		{"codex-commentary.jsonl", "Checked two files"},
+		{"codex.jsonl", "DONE"},
+	} {
+		t.Run(tc.fixture, func(t *testing.T) {
+			fixture, err := filepath.Abs(filepath.Join("crates/codexcw/tests/fixtures/streams", tc.fixture))
+			require.NoError(t, err)
+			fake := writeFakeCodex(t, `cat "$STREAM_FIXTURE"`)
+			result, err := New(WithExecutable(fake), WithEnv("STREAM_FIXTURE="+fixture)).Run(context.Background(), Request{Prompt: "x"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.message, result.FinalMessage)
+		})
+	}
+}
+
+func TestFreshThreadUsageSnapshotsAreIndependent(t *testing.T) {
+	fake := writeFakeCodex(t, `echo '{"type":"turn.completed","usage":{"input_tokens":5,"model_usage":{"model":{"input_tokens":5}}}}'`)
+	result, err := New(WithExecutable(fake)).Run(context.Background(), Request{Prompt: "x"})
+	require.NoError(t, err)
+	require.NotNil(t, result.InvocationUsage)
+	require.NotNil(t, result.SessionUsage)
+	result.InvocationUsage.InputTokens = 0
+	delete(result.InvocationUsage.ModelUsage, "model")
+	assert.EqualValues(t, 5, result.SessionUsage.InputTokens)
+	assert.EqualValues(t, 5, result.SessionUsage.ModelUsage["model"].InputTokens)
+}

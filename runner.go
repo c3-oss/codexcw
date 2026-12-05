@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"strings"
@@ -380,6 +381,7 @@ func (r *Runner) collect(
 		invocationUsage, sessionUsage *Usage
 		structuredOutput              json.RawMessage
 		finalMessage                  string
+		hasFinalAnswer                bool
 		usage                         Usage
 		threadID                      string
 		runErr                        error
@@ -412,8 +414,12 @@ scan:
 			if event.ThreadID == "" {
 				event.ThreadID = threadID
 			}
-			if event.ItemCompleted != nil && event.ItemCompleted.Item.Type == ItemAgentMessage && event.ParentToolUseID == "" && (event.ItemCompleted.Item.Phase == "" || event.ItemCompleted.Item.Phase == "final_answer") {
-				finalMessage = event.ItemCompleted.Item.Text
+			if event.ItemCompleted != nil && event.ItemCompleted.Item.Type == ItemAgentMessage && event.ParentToolUseID == "" {
+				item := event.ItemCompleted.Item
+				if item.Phase == "final_answer" || !hasFinalAnswer {
+					finalMessage = item.Text
+					hasFinalAnswer = item.Phase == "final_answer"
+				}
 			}
 			if event.TurnCompleted != nil {
 				usage = event.TurnCompleted.Usage
@@ -423,8 +429,10 @@ scan:
 			}
 
 			if event.TurnCompleted != nil || event.TurnFailed != nil {
-				if event.InvocationUsage == nil && !resumed {
-					event.InvocationUsage = event.SessionUsage
+				if event.InvocationUsage == nil && !resumed && event.SessionUsage != nil {
+					snapshot := *event.SessionUsage
+					snapshot.ModelUsage = maps.Clone(snapshot.ModelUsage)
+					event.InvocationUsage = &snapshot
 				}
 				if event.InvocationUsage != nil {
 					invocationUsage = event.InvocationUsage
@@ -432,7 +440,9 @@ scan:
 				if event.SessionUsage != nil {
 					sessionUsage = event.SessionUsage
 				}
-				structuredOutput = event.StructuredOutput
+				if event.StructuredOutput != nil {
+					structuredOutput = event.StructuredOutput
+				}
 			}
 
 			eventCopy := event

@@ -9,6 +9,30 @@ public sealed class CodexDecoderTests
         return events[0];
     }
 
+    [UnixOnlyFact]
+    public async Task MalformedCodexArraysReportTheOffendingStreamLine()
+    {
+        using var dir = new FakeAgentDir();
+        foreach (var item in new[]
+        {
+            """{"type":"todo_list","items":{}}""",
+            """{"type":"web_search","results":false}""",
+            """{"type":"mcp_tool_call","result":{"content":"bad"}}""",
+        })
+        {
+            var line = $$"""{"type":"item.completed","item":{{item}}}""";
+            var fake = dir.WriteFakeCodex($$"""
+                cat >/dev/null
+                printf '%s\n' '{"type":"thread.started","thread_id":"test"}' '{{line}}'
+                """);
+            var error = await Assert.ThrowsAsync<DecodeException>(() =>
+                dir.NewRunner(fake).RunAsync(new Request { Prompt = "decode" }));
+            Assert.Equal(2, error.Line);
+            Assert.Equal(line, error.Raw);
+            Assert.Contains("expected array", error.Message, StringComparison.Ordinal);
+        }
+    }
+
     [Fact]
     public void DecodesCodexStreamProjections()
     {

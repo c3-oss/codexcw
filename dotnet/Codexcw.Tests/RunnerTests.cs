@@ -7,6 +7,19 @@ public sealed class RunnerTests : IDisposable
     public void Dispose() => _dir.Dispose();
 
     [UnixOnlyFact]
+    public async Task CodexFinalMessagePhases()
+    {
+        var fake = _dir.WriteFakeCodex("cat \"$STREAM_FIXTURE\"");
+        foreach (var (name, expected) in new[] { ("codex-commentary.jsonl", "Checked two files"), ("codex.jsonl", "DONE") })
+        {
+            var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", name);
+            var runner = new Runner(new RunnerOptions { Executable = fake, Env = [$"STREAM_FIXTURE={fixture}"] });
+            var result = await runner.RunAsync(new Request { Prompt = "x" });
+            Assert.Equal(expected, result.FinalMessage);
+        }
+    }
+
+    [UnixOnlyFact]
     public async Task RunDecodesEventsAndUsesSafeDefaults()
     {
         var fake = _dir.WriteFakeCodex("""

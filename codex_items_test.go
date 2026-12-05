@@ -66,3 +66,26 @@ func TestCodexUsagePresence(t *testing.T) {
 		assert.Equal(t, tc.reported, event.SessionUsage != nil)
 	}
 }
+
+func TestCodexOptionalMCPJSON(t *testing.T) {
+	fake := writeFakeCodex(t, `cat >/dev/null
+cat <<'JSONL'
+{"type":"item.completed","item":{"type":"mcp_tool_call","arguments":null,"result":{"structured_content":null,"_meta":null}}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","result":{}}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","arguments":[],"result":{"structured_content":false,"_meta":{}}}}
+JSONL`)
+	result, err := New(WithExecutable(fake)).Run(t.Context(), Request{Prompt: "decode"})
+	require.NoError(t, err)
+	require.Len(t, result.Events, 3)
+	for _, event := range result.Events[:2] {
+		mcp := event.ItemCompleted.Item.MCP
+		assert.Nil(t, mcp.Arguments)
+		assert.Nil(t, mcp.Result.StructuredContent)
+		assert.Nil(t, mcp.Result.Meta)
+	}
+	assert.Contains(t, string(result.Events[0].ItemCompleted.Item.Raw), `"structured_content":null`)
+	mcp := result.Events[2].ItemCompleted.Item.MCP
+	assert.JSONEq(t, "[]", string(mcp.Arguments))
+	assert.JSONEq(t, "false", string(mcp.Result.StructuredContent))
+	assert.JSONEq(t, "{}", string(mcp.Result.Meta))
+}

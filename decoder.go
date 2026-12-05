@@ -140,6 +140,11 @@ func decodeItem(raw json.RawMessage) (Item, error) {
 		if call.Error != nil {
 			call.MCPCall.Error = call.Error.Message
 		}
+		call.Arguments = optionalJSON(call.Arguments)
+		if call.Result != nil {
+			call.Result.StructuredContent = optionalJSON(call.Result.StructuredContent)
+			call.Result.Meta = optionalJSON(call.Result.Meta)
+		}
 		item.MCP = &call.MCPCall
 	case ItemTodoList:
 		var list struct {
@@ -149,6 +154,15 @@ func decodeItem(raw json.RawMessage) (Item, error) {
 		item.Todos = list.Items
 	}
 	return item, err
+}
+
+// RawMessage keeps a literal JSON null as four bytes. Optional projections
+// treat it as absent while Item.Raw preserves the full wire representation.
+func optionalJSON(value json.RawMessage) json.RawMessage {
+	if string(value) == "null" {
+		return nil
+	}
+	return value
 }
 
 // normalizeCodexUsage derives the total when Codex omits total_tokens.

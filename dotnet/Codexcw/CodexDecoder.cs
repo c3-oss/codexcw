@@ -112,8 +112,7 @@ internal sealed class CodexDecoder : IEventDecoder
             Phase = OptionalString(wire, "phase"),
             WebSearch = type == ItemTypes.WebSearch ? ParseSearch(wire) : null,
             Mcp = type == ItemTypes.McpToolCall ? ParseMcp(wire) : null,
-            Todos = type == ItemTypes.TodoList ? wire.GetElement("items")?.EnumerateArray()
-                .Select(step => new TodoStep(step.GetStrictString("text"), step.GetStrictBool("completed"))).ToList() : null,
+            Todos = type == ItemTypes.TodoList ? OptionalArray(wire, "items")?.Select(step => new TodoStep(step.GetStrictString("text"), step.GetStrictBool("completed"))).ToList() : null,
             Text = wire.GetStrictString("text"),
             Message = wire.GetStrictString("message"),
             Command = wire.GetStrictString("command"),
@@ -126,6 +125,19 @@ internal sealed class CodexDecoder : IEventDecoder
         };
     }
 
+    private static JsonElement.ArrayEnumerator? OptionalArray(JsonElement element, string key)
+    {
+        if (element.GetElement(key) is not { } value)
+        {
+            return null;
+        }
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new FormatException($"field {key}: expected array");
+        }
+        return value.EnumerateArray();
+    }
+
     private static string? OptionalString(JsonElement element, string key) =>
         element.GetElement(key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
 
@@ -135,7 +147,7 @@ internal sealed class CodexDecoder : IEventDecoder
             ? new WebSearchAction(op.GetStrictString("type"), OptionalString(op, "query"),
                 op.GetStrictStringList("queries"), OptionalString(op, "url"), OptionalString(op, "pattern"))
             : null;
-        var results = item.GetElement("results")?.EnumerateArray().Select(result =>
+        var results = OptionalArray(item, "results")?.Select(result =>
             new WebSearchResult(OptionalString(result, "type"), OptionalString(result, "title"),
                 OptionalString(result, "url"), OptionalString(result, "domain"), OptionalString(result, "snippet"),
                 OptionalString(result, "ref_id"), result.Clone())).ToList();
@@ -145,7 +157,7 @@ internal sealed class CodexDecoder : IEventDecoder
     private static McpCall ParseMcp(JsonElement item)
     {
         var result = item.GetObject("result") is { } response
-            ? new McpResult(response.GetElement("content")?.EnumerateArray().Select(block => block.Clone()).ToList() ?? [],
+            ? new McpResult(OptionalArray(response, "content")?.Select(block => block.Clone()).ToList() ?? [],
                 response.GetElement("structured_content")?.Clone(), response.GetElement("_meta")?.Clone())
             : null;
         return new McpCall(item.GetStrictString("server"), item.GetStrictString("tool"),

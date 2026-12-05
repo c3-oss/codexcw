@@ -516,3 +516,52 @@ func TestScopedUsageAvailability(t *testing.T) {
 		})
 	}
 }
+
+func TestClaudeResultTextHistoryByParent(t *testing.T) {
+	decoder := newClaudeEventDecoder()
+	for _, tt := range []struct {
+		line      string
+		wantItems int
+	}{
+		{`{"type":"assistant","message":{"content":[{"type":"text","text":"older"}]}}`, 1},
+		{`{"type":"assistant","message":{"content":[{"type":"text","text":"latest"}]}}`, 1},
+		{`{"type":"result","result":"older"}`, 0},
+		{`{"type":"result","result":"new"}`, 1},
+		{`{"type":"result","result":"new"}`, 0},
+		{`{"type":"result","result":"new","parent_tool_use_id":"child"}`, 1},
+		{`{"type":"result","result":"new","parent_tool_use_id":"child"}`, 0},
+		{`{"type":"assistant","message":{"content":[{"type":"text","text":"child only"}]},"parent_tool_use_id":"child"}`, 1},
+		{`{"type":"result","result":"child only"}`, 1},
+	} {
+		events, err := decoder.decode([]byte(tt.line), "run", "", time.Now())
+		require.NoError(t, err)
+		count := 0
+		for _, event := range events {
+			if event.ItemCompleted != nil {
+				count++
+			}
+		}
+		assert.Equal(t, tt.wantItems, count, tt.line)
+	}
+}
+
+func TestClaudeResultFailureReasons(t *testing.T) {
+	decoder := newClaudeEventDecoder()
+	for _, tt := range []struct {
+		line   string
+		failed bool
+		reason string
+	}{
+		{`{"type":"result","is_error":false,"subtype":"success","terminal_reason":"completed"}`, false, ""},
+		{`{"type":"result","is_error":true,"subtype":"success"}`, true, ""},
+		{`{"type":"result","is_error":true,"subtype":"error_max_turns","terminal_reason":"","startup_failure_reason":""}`, true, "error_max_turns"},
+		{`{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"","terminal_reason":"max_turns"}`, true, "max_turns"},
+		{`{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"resume_target_not_found","terminal_reason":"other"}`, true, "resume_target_not_found"},
+	} {
+		events, err := decoder.decode([]byte(tt.line), "run", "", time.Now())
+		require.NoError(t, err)
+		require.Len(t, events, 1)
+		assert.Equal(t, tt.failed, events[0].TurnFailed != nil, tt.line)
+		assert.Equal(t, tt.reason, events[0].FailureReason, tt.line)
+	}
+}

@@ -440,6 +440,7 @@ async fn collect(ctx: CollectCtx) {
     let mut events: Vec<Event> = Vec::new();
     let mut last_event: Option<Event> = None;
     let mut final_message = String::new();
+    let mut has_final_answer = false;
     let mut usage = Usage::default();
     let mut invocation_usage = None;
     let mut session_usage = None;
@@ -510,11 +511,13 @@ async fn collect(ctx: CollectCtx) {
                 event.thread_id = current_thread.clone();
             }
             if let EventPayload::ItemCompleted(item) = &event.payload {
+                let is_final_answer = item.phase.as_deref() == Some("final_answer");
                 if item.kind == ItemKind::AgentMessage
                     && event.parent_tool_use_id.is_empty()
-                    && matches!(item.phase.as_deref(), None | Some("" | "final_answer"))
+                    && (is_final_answer || !has_final_answer)
                 {
-                    final_message = item.text.clone();
+                    final_message.clone_from(&item.text);
+                    has_final_answer = is_final_answer;
                 }
             }
             if let EventPayload::TurnCompleted { usage: turn_usage }
@@ -532,7 +535,9 @@ async fn collect(ctx: CollectCtx) {
                 if let Some(snapshot) = &event.session_usage {
                     session_usage = Some(snapshot.clone());
                 }
-                structured_output = event.structured_output.clone();
+                if let Some(output) = &event.structured_output {
+                    structured_output = Some(output.clone());
+                }
             }
             last_event = Some(event.clone());
             events.push(event.clone());

@@ -674,6 +674,10 @@ def test_replay_agent_stream_contracts():
     assert claude.invocation_usage.total_tokens == 24
     assert claude.session_usage.total_tokens == 84
     assert any(e.delta for e in claude.events)
+    assert claude.events[-1].structured_output is None
+    assert [e.item.text for e in claude.events if e.item and e.item.type == "agent_message"] == [
+        "waiting", "child answer", "finished",
+    ]
     task = next(e.task for e in claude.events if e.task and e.task.usage)
     assert task.summary == "Sample checked"
     assert (task.usage.duration_ms, task.usage.tool_uses, task.usage.total_tokens) == (120, 2, 17)

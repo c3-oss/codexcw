@@ -716,3 +716,62 @@ async fn messages_contract_fixtures() {
         }
     }
 }
+
+#[tokio::test]
+async fn codex_nullable_item_arrays_keep_the_stream_decodable() {
+    let fake = write_fake_codex(
+        r#"cat >/dev/null
+cat <<'JSONL'
+{"type":"item.started","item":{"type":"web_search","action":{"type":"search","query":"sample","queries":null},"results":null}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"content":null}}}
+{"type":"item.updated","item":{"type":"todo_list","items":null}}
+{"type":"item.completed","item":{"type":"collab_tool_call","receiver_thread_ids":null}}
+{"type":"item.completed","item":{"type":"file_change","changes":null}}
+JSONL"#,
+    );
+    let result = runner_for(&fake).run(Request::new("decode")).await.unwrap();
+    let first = result.events[0].item_started().unwrap();
+    let search = first.web_search.as_ref().unwrap();
+    assert!(search.action.as_ref().unwrap().queries.is_empty());
+    assert!(search.results.is_none());
+    assert!(first.raw.contains(r#""queries":null"#));
+    let mcp = result.events[1]
+        .item_completed()
+        .unwrap()
+        .mcp
+        .as_ref()
+        .unwrap();
+    assert!(mcp.result.as_ref().unwrap().content.is_empty());
+    assert!(result.events[2].item_updated().unwrap().todos.is_none());
+    assert!(result.events[3]
+        .item_completed()
+        .unwrap()
+        .receiver_thread_ids
+        .is_empty());
+    assert!(result.events[4]
+        .item_completed()
+        .unwrap()
+        .changes
+        .is_empty());
+}
+
+#[tokio::test]
+async fn codex_final_message_phases() {
+    let fake = write_fake_codex(r#"cat "$STREAM_FIXTURE""#);
+    for (name, expected) in [
+        ("codex-commentary.jsonl", "Checked two files"),
+        ("codex.jsonl", "DONE"),
+    ] {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/streams")
+            .join(name);
+        let result = Runner::builder()
+            .executable(fake.executable())
+            .env("STREAM_FIXTURE", fixture.to_str().unwrap())
+            .build()
+            .run(Request::new("x"))
+            .await
+            .unwrap();
+        assert_eq!(result.final_message, expected);
+    }
+}

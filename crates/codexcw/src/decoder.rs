@@ -63,13 +63,13 @@ struct WireItem {
     aggregated_output: String,
     #[serde(default)]
     exit_code: Option<i32>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::codex_items::nullable_list")]
     changes: Vec<FileChange>,
     #[serde(default)]
     tool: String,
     #[serde(default)]
     sender_thread_id: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "crate::codex_items::nullable_list")]
     receiver_thread_ids: Vec<String>,
 }
 

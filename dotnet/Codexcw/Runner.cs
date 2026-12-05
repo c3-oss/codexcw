@@ -375,6 +375,7 @@ public sealed class Runner
         var events = new List<Event>();
         Event? lastEvent = null;
         var finalMessage = "";
+        var hasFinalAnswer = false;
         Usage? invocationUsage = null; Usage? sessionUsage = null; System.Text.Json.JsonElement? structuredOutput = null;
         var usage = new Usage();
         var threadId = "";
@@ -424,9 +425,11 @@ public sealed class Runner
                         {
                             @event = @event with { ThreadId = threadId };
                         }
-                        if (@event.ParentToolUseId.Length == 0 && @event.ItemCompleted?.Item is { Kind: ItemKind.AgentMessage, Phase: null or "" or "final_answer" } message)
+                        if (@event.ParentToolUseId.Length == 0 && @event.ItemCompleted?.Item is { Kind: ItemKind.AgentMessage } message
+                            && (message.Phase == "final_answer" || !hasFinalAnswer))
                         {
                             finalMessage = message.Text;
+                            hasFinalAnswer = message.Phase == "final_answer";
                         }
                         if (@event.TurnCompleted is not null)
                         {
@@ -445,7 +448,7 @@ public sealed class Runner
                             }
                             invocationUsage = @event.InvocationUsage ?? invocationUsage;
                             sessionUsage = @event.SessionUsage ?? sessionUsage;
-                            structuredOutput = @event.StructuredOutput;
+                            structuredOutput = @event.StructuredOutput ?? structuredOutput;
                         }
                         lastEvent = @event;
                         events.Add(@event);

@@ -147,10 +147,16 @@ func validateClaudeRequest(req Request) error {
 type claudeEventDecoder struct {
 	agent          Agent
 	pending        map[string]Item
-	lastAgentText  string
+	deliveredText  map[claudeMessageText]bool
 	blockSequences map[string]uint64
 	invocation     Usage
 	seenResults    map[int]bool
+}
+
+// Result frames can replay a message from before the latest assistant block.
+type claudeMessageText struct {
+	parentToolUseID string
+	text            string
 }
 
 func newClaudeEventDecoder() *claudeEventDecoder {
@@ -158,6 +164,7 @@ func newClaudeEventDecoder() *claudeEventDecoder {
 		agent:          AgentClaude,
 		seenResults:    make(map[int]bool),
 		pending:        make(map[string]Item),
+		deliveredText:  make(map[claudeMessageText]bool),
 		blockSequences: make(map[string]uint64),
 	}
 }
@@ -166,6 +173,7 @@ func newGrokEventDecoder() *claudeEventDecoder {
 	return &claudeEventDecoder{
 		agent:          AgentGrok,
 		pending:        make(map[string]Item),
+		deliveredText:  make(map[claudeMessageText]bool),
 		blockSequences: make(map[string]uint64),
 	}
 }
@@ -337,9 +345,7 @@ func (d *claudeEventDecoder) decodeAssistant(base Event, wire *claudeWireEvent) 
 		}
 		switch block.Type {
 		case "text":
-			if wire.ParentToolUseID == "" {
-				d.lastAgentText = block.Text
-			}
+			d.deliveredText[claudeMessageText{wire.ParentToolUseID, block.Text}] = true
 			events = append(events, claudeItemCompleted(base, Item{
 				ID:     d.claudeBlockID(wire.Message.ID),
 				Type:   ItemAgentMessage,
@@ -436,9 +442,7 @@ func (d *claudeEventDecoder) decodeUser(base Event, wire *claudeWireEvent) ([]Ev
 func (d *claudeEventDecoder) decodeResult(base Event, wire *claudeWireEvent) []Event {
 	usage := claudeResultUsage(wire)
 	base.ResultIndex = wire.ResultIndex
-	if string(wire.StructuredOutput) != "null" {
-		base.StructuredOutput = wire.StructuredOutput
-	}
+	base.StructuredOutput = optionalJSON(wire.StructuredOutput)
 	if d.agent == AgentGrok && (wire.Usage != nil || wire.ModelUsage != nil) {
 		base.InvocationUsage = &usage
 	}
@@ -464,7 +468,7 @@ func (d *claudeEventDecoder) decodeResult(base Event, wire *claudeWireEvent) []E
 		if base.FailureReason == "" {
 			base.FailureReason = wire.TerminalReason
 		}
-		if base.FailureReason == "" {
+		if base.FailureReason == "" && wire.Subtype != "success" {
 			base.FailureReason = wire.Subtype
 		}
 		message := wire.Result
@@ -487,10 +491,9 @@ func (d *claudeEventDecoder) decodeResult(base Event, wire *claudeWireEvent) []E
 	}
 
 	var events []Event
-	if wire.Result != "" && wire.Result != d.lastAgentText {
-		if wire.ParentToolUseID == "" {
-			d.lastAgentText = wire.Result
-		}
+	key := claudeMessageText{wire.ParentToolUseID, wire.Result}
+	if wire.Result != "" && !d.deliveredText[key] {
+		d.deliveredText[key] = true
 		events = append(events, claudeItemCompleted(base, Item{
 			ID:     "result",
 			Type:   ItemAgentMessage,

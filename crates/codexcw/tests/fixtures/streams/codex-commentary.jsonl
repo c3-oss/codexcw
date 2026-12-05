@@ -1,0 +1,3 @@
+{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Starting"}}
+{"type":"item.completed","item":{"type":"agent_message","phase":"commentary","text":"Checked two files"}}
+{"type":"turn.completed","usage":{"input_tokens":5,"output_tokens":2}}

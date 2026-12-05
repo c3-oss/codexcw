@@ -25,11 +25,20 @@ pub struct WebSearchAction {
     /// Single search query.
     pub query: Option<String>,
     /// Multiple search queries.
+    #[serde(deserialize_with = "nullable_list")]
     pub queries: Vec<String>,
     /// Address for page operations.
     pub url: Option<String>,
     /// Text sought in a page.
     pub pattern: Option<String>,
+}
+
+pub(crate) fn nullable_list<'de, D, T>(de: D) -> Result<Vec<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(Option::<Vec<T>>::deserialize(de)?.unwrap_or_default())
 }
 
 /// A structured search result. Unknown and non-object results retain their JSON value.
@@ -98,6 +107,7 @@ fn mcp_error_message<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Option<S
 #[serde(default)]
 pub struct McpResult {
     /// Tool content blocks with provider-specific JSON shapes.
+    #[serde(deserialize_with = "nullable_list")]
     pub content: Vec<Value>,
     /// Optional structured response.
     pub structured_content: Option<Value>,
