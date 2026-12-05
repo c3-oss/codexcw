@@ -47,16 +47,15 @@ library and the public API never leaks `napi`/`pyo3` types.
 
 ## Reading stream results
 
-`usage` preserves the original wrapper's counters. For accounting, use
-`invocation_usage` for a single call and `session_usage` for a cumulative
-snapshot. Both are optional. Use the last available snapshot for the desired
-scope. Adding snapshots from successive events can count the same tokens twice.
+`usage` contains the token counters from the terminal event. For accounting,
+use the latest `invocation_usage` snapshot for a single call or the latest
+`session_usage` snapshot for the cumulative total. Both fields are optional.
 
-| Agent | Invocation usage | Session usage |
-| --- | --- | --- |
-| Codex | Available for a new thread. A resumed or forked thread has no starting balance in the stream. | The CLI reports cumulative thread counters, including cache writes. |
-| Claude | Accumulated from per-model deltas across result frames, deduplicated by result index when supplied. A new session can also use its session totals. | The per-model snapshot includes subagents. Thinking tokens are part of output tokens. |
-| Grok | The terminal Messages result reports usage for the invocation. | The Messages stream does not supply a cumulative session snapshot. |
+| Agent | Available usage snapshots |
+| --- | --- |
+| Codex | `session_usage` counts tokens across the thread, including cache writes. A new thread also exposes this balance as `invocation_usage`. |
+| Claude | `invocation_usage` sums per-model deltas across distinct result indices. A new session can also use its session totals. `session_usage` includes subagents. Output tokens include thinking tokens. |
+| Grok | `invocation_usage` contains the counters from the terminal Messages result. |
 
 Claude and Grok accept `include_partial_messages`. A partial event carries a
 delta kind, block index and text or JSON fragment. Applications can render those
@@ -66,16 +65,15 @@ and provider-specific fields. Claude's parent tool-use ID and task updates link
 child messages to the tool that launched them. A Claude task notification may
 include its summary, duration, tool count and token count. A failed result can also carry a
 machine-readable failure reason before the first session event. When the CLI
-returns a structured result, the terminal event and run report expose the JSON
-value, including arrays, scalars and objects.
+returns a structured result, the terminal event exposes its JSON value. The run
+report retains the most recent structured value across result frames.
 
 Codex emits checklist snapshots on `item.updated` and exposes web-search actions,
-optional results and MCP arguments, results and errors on items. An omitted
-search result list means the provider has not supplied results. An empty list
-means it supplied zero results. A failed shell or MCP item may belong to a
-successful turn. For Codex versions that emit message phases, commentary and
-partial answers remain in the stream and the final answer populates the report.
-Legacy unphased answers remain supported.
+optional results and MCP arguments, results and errors on items. A search
+result list is optional. An empty list represents a search with zero results.
+A failed shell or MCP item may belong to a successful turn. The report uses the
+latest root `final_answer` when present and falls back to the last completed
+root message. The event stream includes messages from every phase.
 
 ## Bindings
 
