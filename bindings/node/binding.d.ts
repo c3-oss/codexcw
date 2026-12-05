@@ -176,6 +176,7 @@ export interface JsConfigOverride {
 
 /** A typed run error. */
 export interface JsError {
+  failureReason?: string
   /**
    * One of: `promptRequired`, `invalidRequest`, `exit`, `decode`, `codex`,
    * `claude`, `grok`, `handler`, `cancelled`, `process`.
@@ -189,6 +190,14 @@ export interface JsError {
 
 /** One decoded agent event. */
 export interface JsEvent {
+  structuredOutput?: any
+  invocationUsage?: JsUsage
+  sessionUsage?: JsUsage
+  parentToolUseId: string
+  resultIndex?: number
+  failureReason: string
+  delta?: JsStreamDelta
+  task?: JsTaskUpdate
   type: string
   runId: string
   threadId: string
@@ -214,6 +223,10 @@ export interface JsGroupResult {
 
 /** A typed projection of an agent item. */
 export interface JsItem {
+  phase?: string
+  webSearch?: JsWebSearch
+  mcp?: JsMcpCall
+  todos?: Array<JsTodoStep>
   id: string
   type: string
   status: string
@@ -235,8 +248,25 @@ export interface JsManyOptions {
   eventBuffer?: number
 }
 
+/** McpCall projection from the core event model. */
+export interface JsMcpCall {
+  server: string
+  tool: string
+  arguments?: any
+  result?: JsMcpResult
+  error?: string
+}
+
+/** McpResult projection from the core event model. */
+export interface JsMcpResult {
+  content: Array<any>
+  structuredContent?: any
+  meta?: any
+}
+
 /** Per-model usage reported by an agent. */
 export interface JsModelUsage {
+  reasoningOutputTokens: number
   inputTokens: number
   outputTokens: number
   cacheReadInputTokens: number
@@ -283,6 +313,8 @@ export interface JsRequest {
   dangerouslyBypassSandbox?: boolean
   dangerouslyBypassHooks?: boolean
   env?: Record<string, string>
+  includePartialMessages?: boolean
+  forkId?: string
   resumeId?: string
   resumeLast?: boolean
   resumeAll?: boolean
@@ -310,6 +342,9 @@ export interface JsRunnerOptions {
 
 /** Summary of a completed run. */
 export interface JsRunResult {
+  structuredOutput?: any
+  invocationUsage?: JsUsage
+  sessionUsage?: JsUsage
   runId: string
   threadId: string
   finalMessage: string
@@ -318,6 +353,38 @@ export interface JsRunResult {
   stderr: string
   startedAtMs: number
   finishedAtMs: number
+}
+
+/** StreamDelta projection from the core event model. */
+export interface JsStreamDelta {
+  kind: string
+  text: string
+  index?: number
+}
+
+/** TaskUpdate projection from the core event model. */
+export interface JsTaskUpdate {
+  description: string
+  summary: string
+  usage?: JsTaskUsage
+  kind: string
+  id: string
+  runId: string
+  toolUseId: string
+  status: string
+}
+
+/** Counters reported on a task notification. */
+export interface JsTaskUsage {
+  durationMs: number
+  toolUses: number
+  totalTokens: number
+}
+
+/** TodoStep projection from the core event model. */
+export interface JsTodoStep {
+  text: string
+  completed: boolean
 }
 
 /** Token usage reported by an agent. */
@@ -330,4 +397,31 @@ export interface JsUsage {
   totalTokens: number
   totalCostUsd: number
   modelUsage: Record<string, JsModelUsage>
+}
+
+/** WebSearch projection from the core event model. */
+export interface JsWebSearch {
+  query: string
+  action?: JsWebSearchAction
+  results?: Array<JsWebSearchResult>
+}
+
+/** WebSearchAction projection from the core event model. */
+export interface JsWebSearchAction {
+  kind: string
+  query?: string
+  queries: Array<string>
+  url?: string
+  pattern?: string
+}
+
+/** WebSearchResult projection from the core event model. */
+export interface JsWebSearchResult {
+  kind?: string
+  title?: string
+  url?: string
+  domain?: string
+  snippet?: string
+  refId?: string
+  raw: any
 }

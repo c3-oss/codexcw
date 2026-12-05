@@ -151,6 +151,10 @@ impl ConfigOverride {
 /// `..Default::default()`.
 #[derive(Clone, Debug, Default)]
 pub struct Request {
+    /// Codex thread to fork into a new thread.
+    pub fork_id: Option<String>,
+    /// Request incremental Messages events from Claude or Grok.
+    pub include_partial_messages: bool,
     /// User instruction sent to the agent.
     pub prompt: String,
     /// Additional prompt input, or extra context when `prompt` is set.

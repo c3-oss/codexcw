@@ -662,3 +662,57 @@ done
     assert_eq!(result.events[0].kind.as_str(), "burst.0");
     assert_eq!(result.events[4095].kind.as_str(), "burst.4095");
 }
+
+#[tokio::test]
+async fn messages_contract_fixtures() {
+    use codexcw::Agent;
+    for agent in [Agent::Claude, Agent::Grok] {
+        let fake = write_fake_codex(r#"cat "$STREAM_FIXTURE""#);
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/streams")
+            .join(format!("{}.jsonl", agent.as_str()));
+        let result = Runner::builder()
+            .agent(agent)
+            .executable(fake.executable())
+            .env("STREAM_FIXTURE", fixture.to_str().unwrap())
+            .build()
+            .run(Request::new("x"))
+            .await
+            .unwrap();
+        assert_eq!(
+            result.structured_output,
+            Some(serde_json::json!({"ok":true}))
+        );
+        assert!(result
+            .events
+            .iter()
+            .any(|ev| ev.delta.as_ref().is_some_and(|d| d.text == "fin")));
+        if agent == Agent::Claude {
+            assert_eq!(result.final_message, "finished");
+            assert_eq!(result.session_usage.unwrap().total_tokens, 84);
+            assert_eq!(result.invocation_usage.unwrap().total_tokens, 24);
+            assert_eq!(result.usage.reasoning_output_tokens, 3);
+            assert!(result
+                .events
+                .iter()
+                .any(|ev| ev.parent_tool_use_id == "call"));
+            assert!(result
+                .events
+                .iter()
+                .any(|ev| ev.task.as_ref().is_some_and(|t| t.status == "completed")));
+        } else {
+            assert_eq!(result.final_message, "done");
+            assert!(result.session_usage.is_none());
+            let shell = result
+                .events
+                .iter()
+                .filter_map(|ev| ev.item_completed())
+                .find(|item| item.exit_code == Some(7))
+                .unwrap();
+            assert_eq!(
+                (shell.status.as_str(), shell.aggregated_output.as_str()),
+                ("failed", "ok")
+            );
+        }
+    }
+}

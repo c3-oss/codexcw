@@ -1,7 +1,7 @@
 //! The claude agent: `claude -p` argument building and normalization of its
 //! stream-json events into the shared [`Event`] model.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::SystemTime;
 
 use serde::Deserialize;
@@ -10,7 +10,8 @@ use serde_json::value::RawValue;
 use crate::args::{nonempty, prompt_bytes, Prepared};
 use crate::error::Error;
 use crate::event::{
-    ErrorPayload, Event, EventKind, EventPayload, FileChange, Item, ItemKind, ModelUsage, Usage,
+    ErrorPayload, Event, EventKind, EventPayload, FileChange, Item, ItemKind, ModelUsage,
+    StreamDelta, TaskUpdate, TaskUsage, Usage,
 };
 use crate::request::Request;
 
@@ -30,6 +31,9 @@ pub(crate) fn prepare_claude(req: &Request) -> Result<Prepared, Error> {
         "stream-json".to_string(),
         "--verbose".to_string(),
     ];
+    if req.include_partial_messages {
+        args.push("--include-partial-messages".to_string());
+    }
     if let Some(model) = nonempty(&req.model) {
         args.push("--model".to_string());
         args.push(model);
@@ -101,7 +105,7 @@ pub(crate) fn validate_claude_request(req: &Request) -> Result<(), Error> {
         ));
     }
 
-    let unsupported: [(bool, &str); 15] = [
+    let unsupported: [(bool, &str); 16] = [
         (!req.images.is_empty(), "images"),
         (
             req.profile.as_deref().is_some_and(|p| !p.is_empty()),
@@ -124,6 +128,7 @@ pub(crate) fn validate_claude_request(req: &Request) -> Result<(), Error> {
             "output last message path",
         ),
         (req.dangerously_bypass_hooks, "dangerously bypass hooks"),
+        (nonempty(&req.fork_id).is_some(), "fork id"),
         (req.resume_all, "resume all"),
     ];
     for (set, name) in unsupported {
@@ -142,6 +147,8 @@ pub(crate) struct ClaudeDecoder {
     pending: HashMap<String, Item>,
     block_indexes: HashMap<String, usize>,
     last_agent_text: String,
+    invocation: Usage,
+    seen_results: HashSet<i32>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
@@ -167,12 +174,29 @@ impl Default for ClaudeDecoder {
             pending: HashMap::new(),
             block_indexes: HashMap::new(),
             last_agent_text: String::new(),
+            invocation: Usage::default(),
+            seen_results: HashSet::new(),
         }
     }
 }
 
 #[derive(Deserialize)]
 struct WireEvent {
+    description: Option<String>,
+    summary: Option<String>,
+    parent_tool_use_id: Option<String>,
+    result_index: Option<i32>,
+    structured_output: Option<serde_json::Value>,
+    model_usage_since_last_result: Option<HashMap<String, ModelUsage>>,
+    startup_failure_reason: Option<String>,
+    terminal_reason: Option<String>,
+    event: Option<serde_json::Value>,
+    task_id: Option<String>,
+    run_id: Option<String>,
+    tool_use_id: Option<String>,
+    status: Option<serde_json::Value>,
+    patch: Option<serde_json::Value>,
+
     #[serde(rename = "type")]
     kind: Option<String>,
     #[serde(default)]
@@ -188,11 +212,11 @@ struct WireEvent {
     #[serde(default)]
     errors: Vec<String>,
     #[serde(default)]
-    usage: WireUsage,
+    usage: Option<WireUsage>,
     #[serde(default)]
     total_cost_usd: f64,
     #[serde(default, rename = "modelUsage")]
-    model_usage: HashMap<String, ModelUsage>,
+    model_usage: Option<HashMap<String, ModelUsage>>,
     #[serde(default)]
     tool_use_result: Option<Box<RawValue>>,
 }
@@ -229,6 +253,9 @@ struct WireBlock {
 
 #[derive(Deserialize, Default)]
 struct WireUsage {
+    #[serde(flatten)]
+    task: TaskUsage,
+    output_tokens_details: Option<serde_json::Value>,
     #[serde(default)]
     input_tokens: i64,
     #[serde(default)]
@@ -282,12 +309,37 @@ impl ClaudeDecoder {
             received_at: now,
             raw,
             payload: EventPayload::Other,
+            parent_tool_use_id: wire.parent_tool_use_id.clone().unwrap_or_default(),
+            ..Event::default()
         };
         if !wire.session_id.is_empty() {
             base.thread_id = wire.session_id.clone();
         }
 
         match kind.as_str() {
+            "stream_event" => {
+                base.delta = wire.event.as_ref().and_then(stream_delta);
+                Ok(vec![base])
+            }
+            "system" if wire.subtype.starts_with("task_") => {
+                base.task = Some(TaskUpdate {
+                    description: wire.description.unwrap_or_default(),
+                    summary: wire.summary.unwrap_or_default(),
+                    usage: wire.usage.map(|u| u.task),
+                    kind: wire.subtype,
+                    id: wire.task_id.unwrap_or_default(),
+                    run_id: wire.run_id.unwrap_or_default(),
+                    tool_use_id: wire.tool_use_id.unwrap_or_default(),
+                    status: wire
+                        .status
+                        .as_ref()
+                        .and_then(|v| v.as_str())
+                        .or_else(|| wire.patch.as_ref().and_then(|v| v["status"].as_str()))
+                        .unwrap_or_default()
+                        .into(),
+                });
+                Ok(vec![base])
+            }
             "system" if wire.subtype == "init" => {
                 let mut started = base.clone();
                 started.kind = EventKind::ThreadStarted;
@@ -314,7 +366,9 @@ impl ClaudeDecoder {
                 serde_json::from_str(raw_block.get()).map_err(|err| err.to_string())?;
             match block.kind.as_str() {
                 "text" => {
-                    self.last_agent_text = block.text.clone();
+                    if base.parent_tool_use_id.is_empty() {
+                        self.last_agent_text.clone_from(&block.text);
+                    }
                     events.push(item_completed(
                         &base,
                         Item {
@@ -393,6 +447,11 @@ impl ClaudeDecoder {
                 item.exit_code =
                     command_exit_code(wire.tool_use_result.as_deref(), &block, self.dialect)
                         .or((!block.is_error).then_some(0));
+                if self.dialect == MessageDialect::Grok
+                    && item.exit_code.is_some_and(|code| code != 0)
+                {
+                    item.status = "failed".into();
+                }
             }
             if item.kind == ItemKind::FileChange && !item.changes.is_empty() {
                 if let Some(kind) = file_change_kind(wire.tool_use_result.as_deref()) {
@@ -416,10 +475,56 @@ impl ClaudeDecoder {
         Ok(events)
     }
 
-    fn decode_result(&mut self, base: Event, wire: &WireEvent) -> Vec<Event> {
+    fn decode_result(&mut self, mut base: Event, wire: &WireEvent) -> Vec<Event> {
         let result_text = wire.result.clone().unwrap_or_default();
         let usage = result_usage(wire);
+        base.result_index = wire.result_index;
+        base.structured_output = wire.structured_output.clone();
+        if self.dialect == MessageDialect::Grok
+            && (wire.usage.is_some() || wire.model_usage.is_some())
+        {
+            base.invocation_usage = Some(usage.clone());
+        }
+        if self.dialect == MessageDialect::Claude {
+            if let Some(models) = &wire.model_usage {
+                let mut session = model_totals(models.clone());
+                session.total_cost_usd = wire.total_cost_usd;
+                base.session_usage = Some(session);
+            }
+            if let Some(delta) = &wire.model_usage_since_last_result {
+                if wire
+                    .result_index
+                    .is_none_or(|index| self.seen_results.insert(index))
+                {
+                    let mut models = std::mem::take(&mut self.invocation.model_usage);
+                    for (key, m) in delta {
+                        let v = models.entry(key.clone()).or_default();
+                        v.input_tokens += m.input_tokens;
+                        v.output_tokens += m.output_tokens;
+                        v.reasoning_output_tokens += m.reasoning_output_tokens;
+                        v.cache_read_input_tokens += m.cache_read_input_tokens;
+                        v.cache_creation_input_tokens += m.cache_creation_input_tokens;
+                        v.web_search_requests += m.web_search_requests;
+                        v.cost_usd += m.cost_usd;
+                        if m.context_window != 0 {
+                            v.context_window = m.context_window;
+                        }
+                        if m.max_output_tokens != 0 {
+                            v.max_output_tokens = m.max_output_tokens;
+                        }
+                    }
+                    self.invocation = model_totals(models);
+                }
+                base.invocation_usage = Some(self.invocation.clone());
+            }
+        }
         if wire.is_error {
+            base.failure_reason = wire
+                .startup_failure_reason
+                .as_ref()
+                .or(wire.terminal_reason.as_ref())
+                .unwrap_or(&wire.subtype)
+                .clone();
             let message = if !result_text.is_empty() {
                 result_text
             } else if !wire.errors.is_empty() {
@@ -441,6 +546,9 @@ impl ClaudeDecoder {
 
         let mut events = Vec::new();
         if !result_text.is_empty() && result_text != self.last_agent_text {
+            if base.parent_tool_use_id.is_empty() {
+                self.last_agent_text.clone_from(&result_text);
+            }
             events.push(item_completed(
                 &base,
                 Item {
@@ -471,17 +579,61 @@ impl ClaudeDecoder {
     }
 }
 
+fn stream_delta(stream: &serde_json::Value) -> Option<StreamDelta> {
+    let native = stream["type"].as_str()?;
+    let delta = &stream["delta"];
+    let kind = if native == "content_block_delta" {
+        delta["type"].as_str().unwrap_or(native)
+    } else {
+        native
+    };
+    let field = match kind {
+        "text_delta" => "text",
+        "thinking_delta" => "thinking",
+        "input_json_delta" => "partial_json",
+        "signature_delta" => "signature",
+        _ => "",
+    };
+    Some(StreamDelta {
+        kind: kind.into(),
+        text: delta[field].as_str().unwrap_or_default().into(),
+        index: stream["index"].as_i64().and_then(|i| i32::try_from(i).ok()),
+    })
+}
+
+fn model_totals(models: HashMap<String, ModelUsage>) -> Usage {
+    let mut result = Usage {
+        model_usage: models,
+        ..Default::default()
+    };
+    for m in result.model_usage.values() {
+        result.input_tokens += m.input_tokens;
+        result.output_tokens += m.output_tokens;
+        result.cached_input_tokens += m.cache_read_input_tokens;
+        result.cache_creation_input_tokens += m.cache_creation_input_tokens;
+        result.reasoning_output_tokens += m.reasoning_output_tokens;
+        result.total_cost_usd += m.cost_usd;
+    }
+    result.total_tokens = result.input_tokens
+        + result.output_tokens
+        + result.cached_input_tokens
+        + result.cache_creation_input_tokens;
+    result
+}
+
 fn result_usage(wire: &WireEvent) -> Usage {
+    let empty = WireUsage::default();
+    let root = wire.usage.as_ref().unwrap_or(&empty);
+    let model_usage = wire.model_usage.clone().unwrap_or_default();
     // result.usage covers the root agent only; modelUsage and the cost also
     // cover subagents. The full-run total comes from modelUsage when the agent
     // reports it.
-    let mut total_tokens = wire.usage.input_tokens
-        + wire.usage.cache_creation_input_tokens
-        + wire.usage.cache_read_input_tokens
-        + wire.usage.output_tokens;
-    if !wire.model_usage.is_empty() {
-        total_tokens = wire
-            .model_usage
+    let mut total_tokens = root.input_tokens
+        + root.cache_creation_input_tokens
+        + root.cache_read_input_tokens
+        + root.output_tokens;
+    if !model_usage.is_empty() {
+        total_tokens = model_usage
             .values()
             .map(|usage| {
                 usage.input_tokens
@@ -493,14 +645,18 @@ fn result_usage(wire: &WireEvent) -> Usage {
     }
 
     Usage {
-        input_tokens: wire.usage.input_tokens,
-        cache_creation_input_tokens: wire.usage.cache_creation_input_tokens,
-        cached_input_tokens: wire.usage.cache_read_input_tokens,
-        output_tokens: wire.usage.output_tokens,
+        input_tokens: root.input_tokens,
+        cache_creation_input_tokens: root.cache_creation_input_tokens,
+        cached_input_tokens: root.cache_read_input_tokens,
+        output_tokens: root.output_tokens,
         total_tokens,
         total_cost_usd: wire.total_cost_usd,
-        model_usage: wire.model_usage.clone(),
-        reasoning_output_tokens: 0,
+        model_usage,
+        reasoning_output_tokens: root
+            .output_tokens_details
+            .as_ref()
+            .and_then(|v| v["thinking_tokens"].as_i64())
+            .unwrap_or_default(),
     }
 }
 

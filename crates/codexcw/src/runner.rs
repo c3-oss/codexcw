@@ -249,6 +249,9 @@ impl Runner {
             temp_files: prepared.temp_files,
             decoder: EventDecoder::for_agent(self.inner.agent),
             agent: self.inner.agent,
+            resumed: req.resume_id.as_ref().is_some_and(|s| !s.is_empty())
+                || req.resume_last
+                || req.fork_id.as_ref().is_some_and(|s| !s.is_empty()),
         }));
 
         Ok(Session {
@@ -390,6 +393,7 @@ struct CollectCtx {
     temp_files: Vec<tempfile::NamedTempFile>,
     decoder: EventDecoder,
     agent: Agent,
+    resumed: bool,
 }
 
 pub(crate) async fn drain_stderr(mut stderr: ChildStderr, tail: Arc<TailBuffer>) {
@@ -429,6 +433,7 @@ async fn collect(ctx: CollectCtx) {
         temp_files,
         mut decoder,
         agent,
+        resumed,
     } = ctx;
 
     let started_at = SystemTime::now();
@@ -436,6 +441,9 @@ async fn collect(ctx: CollectCtx) {
     let mut last_event: Option<Event> = None;
     let mut final_message = String::new();
     let mut usage = Usage::default();
+    let mut invocation_usage = None;
+    let mut session_usage = None;
+    let mut structured_output = None;
     let mut current_thread = String::new();
     let mut run_err: Option<Error> = None;
 
@@ -502,20 +510,30 @@ async fn collect(ctx: CollectCtx) {
                 event.thread_id = current_thread.clone();
             }
             if let EventPayload::ItemCompleted(item) = &event.payload {
-                if item.kind == ItemKind::AgentMessage {
+                if item.kind == ItemKind::AgentMessage
+                    && event.parent_tool_use_id.is_empty()
+                    && matches!(item.phase.as_deref(), None | Some("" | "final_answer"))
+                {
                     final_message = item.text.clone();
                 }
             }
-            if let EventPayload::TurnCompleted { usage: turn_usage } = &event.payload {
-                usage = turn_usage.clone();
-            }
-            if let EventPayload::TurnFailed {
+            if let EventPayload::TurnCompleted { usage: turn_usage }
+            | EventPayload::TurnFailed {
                 usage: turn_usage, ..
             } = &event.payload
             {
                 usage = turn_usage.clone();
+                if event.invocation_usage.is_none() && !resumed {
+                    event.invocation_usage = event.session_usage.clone();
+                }
+                if let Some(snapshot) = &event.invocation_usage {
+                    invocation_usage = Some(snapshot.clone());
+                }
+                if let Some(snapshot) = &event.session_usage {
+                    session_usage = Some(snapshot.clone());
+                }
+                structured_output = event.structured_output.clone();
             }
-
             last_event = Some(event.clone());
             events.push(event.clone());
 
@@ -541,6 +559,9 @@ async fn collect(ctx: CollectCtx) {
     let finished_at = SystemTime::now();
 
     let report = RunResult {
+        invocation_usage,
+        session_usage,
+        structured_output,
         run_id,
         thread_id: current_thread,
         final_message,

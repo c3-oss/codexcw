@@ -45,6 +45,38 @@ implements all of it for the Rust crate and the FFI bindings:
 The core depends on no FFI crate, so `cargo publish -p codexcw` ships a clean
 library and the public API never leaks `napi`/`pyo3` types.
 
+## Reading stream results
+
+`usage` preserves the original wrapper's counters. For accounting, use
+`invocation_usage` for a single call and `session_usage` for a cumulative
+snapshot. Both are optional. Use the last available snapshot for the desired
+scope. Adding snapshots from successive events can count the same tokens twice.
+
+| Agent | Invocation usage | Session usage |
+| --- | --- | --- |
+| Codex | Available for a new thread. A resumed or forked thread has no starting balance in the stream. | The CLI reports cumulative thread counters, including cache writes. |
+| Claude | Accumulated from per-model deltas across result frames, deduplicated by result index when supplied. A new session can also use its session totals. | The per-model snapshot includes subagents. Thinking tokens are part of output tokens. |
+| Grok | The terminal Messages result reports usage for the invocation. | The Messages stream does not supply a cumulative session snapshot. |
+
+Claude and Grok accept `include_partial_messages`. A partial event carries a
+delta kind, block index and text or JSON fragment. Applications can render those
+fragments while a tool call is in progress. The completed message still arrives.
+Use the completed block for persistence. The raw event retains stream boundaries
+and provider-specific fields. Claude's parent tool-use ID and task updates link
+child messages to the tool that launched them. A Claude task notification may
+include its summary, duration, tool count and token count. A failed result can also carry a
+machine-readable failure reason before the first session event. When the CLI
+returns a structured result, the terminal event and run report expose the JSON
+value, including arrays, scalars and objects.
+
+Codex emits checklist snapshots on `item.updated` and exposes web-search actions,
+optional results and MCP arguments, results and errors on items. An omitted
+search result list means the provider has not supplied results. An empty list
+means it supplied zero results. A failed shell or MCP item may belong to a
+successful turn. For Codex versions that emit message phases, commentary and
+partial answers remain in the stream and the final answer populates the report.
+Legacy unphased answers remain supported.
+
 ## Bindings
 
 Both bindings translate the core to their ecosystem and reuse the same

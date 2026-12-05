@@ -1,0 +1,13 @@
+{"type":"thread.started","thread_id":"thread-demo"}
+{"type":"turn.started"}
+{"type":"item.started","item":{"id":"plan","type":"todo_list","items":[{"text":"Find source","completed":false}]}}
+{"type":"item.updated","item":{"id":"plan","type":"todo_list","items":[{"text":"Find source","completed":true}]}}
+{"type":"item.started","item":{"id":"search","type":"web_search","query":"","action":{"type":"other"}}}
+{"type":"item.completed","item":{"id":"search","type":"web_search","query":"sample","action":{"type":"search","query":"sample"},"results":[{"type":"search_result","domain":"example.org","ref_id":"ref-demo","snippet":"Excerpt","title":"Example","url":"https://example.org/"},{"type":"error","reason":"unavailable"}]}}
+{"type":"item.completed","item":{"id":"empty","type":"web_search","query":"sample","action":{"type":"open_page","url":"https://example.org/"},"results":[]}}
+{"type":"item.completed","item":{"id":"mcp","type":"mcp_tool_call","server":"probe","tool":"color","arguments":{},"result":{"content":[{"type":"text","text":"GOLD"}],"structured_content":{"color":"GOLD"},"_meta":{"source":"demo"}},"error":null,"status":"completed"}}
+{"type":"item.completed","item":{"id":"denied","type":"mcp_tool_call","server":"probe","tool":"color","arguments":{},"result":null,"error":{"message":"approval required"},"status":"failed"}}
+{"type":"item.completed","item":{"id":"plan","type":"todo_list","items":[{"text":"Find source","completed":true}]}}
+{"type":"item.completed","item":{"id":"response","type":"agent_message","text":"DONE","phase":"final_answer"}}
+{"type":"item.completed","item":{"id":"aside","type":"agent_message","text":"Later note","phase":"commentary"}}
+{"type":"turn.completed","usage":{"input_tokens":20,"cached_input_tokens":8,"cache_write_input_tokens":3,"output_tokens":5,"reasoning_output_tokens":1}}

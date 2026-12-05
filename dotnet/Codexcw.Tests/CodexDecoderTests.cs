@@ -10,6 +10,25 @@ public sealed class CodexDecoderTests
     }
 
     [Fact]
+    public void DecodesCodexStreamProjections()
+    {
+        var events = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "fixtures", "codex.jsonl"))
+            .Select(line => DecodeOne(line)).ToList();
+        Assert.True(Assert.Single(events[3].ItemUpdated!.Item.Todos!).Completed);
+        Assert.Null(events[4].ItemStarted!.Item.WebSearch!.Results);
+        var results = events[5].ItemCompleted!.Item.WebSearch!.Results!;
+        Assert.Equal("Example", results[0].Title);
+        Assert.Equal("unavailable", results[1].Raw.GetProperty("reason").GetString());
+        Assert.Empty(events[6].ItemCompleted!.Item.WebSearch!.Results!);
+        var mcp = events[7].ItemCompleted!.Item.Mcp!;
+        Assert.Equal("GOLD", mcp.Result!.StructuredContent!.Value.GetProperty("color").GetString());
+        Assert.Equal("approval required", events[8].ItemCompleted!.Item.Mcp!.Error);
+        Assert.Equal("final_answer", events[10].ItemCompleted!.Item.Phase);
+        Assert.Equal(3, events[12].TurnCompleted!.Usage.CacheCreationInputTokens);
+        Assert.Equal(25, events[12].TurnCompleted!.Usage.TotalTokens);
+    }
+
+    [Fact]
     public void DecodesThreadStarted()
     {
         var @event = DecodeOne("""{"type":"thread.started","thread_id":"thread-1"}""");

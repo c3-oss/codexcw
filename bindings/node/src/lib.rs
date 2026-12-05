@@ -33,9 +33,94 @@ use codexcw::{
 // Plain-object types crossing the FFI boundary.
 // ---------------------------------------------------------------------------
 
+/// StreamDelta projection from the core event model.
+#[napi(object)]
+pub struct JsStreamDelta {
+    pub kind: String,
+    pub text: String,
+    pub index: Option<i32>,
+}
+
+/// Counters reported on a task notification.
+#[napi(object)]
+pub struct JsTaskUsage {
+    pub duration_ms: i64,
+    pub tool_uses: i64,
+    pub total_tokens: i64,
+}
+
+/// TaskUpdate projection from the core event model.
+#[napi(object)]
+pub struct JsTaskUpdate {
+    pub description: String,
+    pub summary: String,
+    pub usage: Option<JsTaskUsage>,
+    pub kind: String,
+    pub id: String,
+    pub run_id: String,
+    pub tool_use_id: String,
+    pub status: String,
+}
+
+/// WebSearchAction projection from the core event model.
+#[napi(object)]
+pub struct JsWebSearchAction {
+    pub kind: String,
+    pub query: Option<String>,
+    pub queries: Vec<String>,
+    pub url: Option<String>,
+    pub pattern: Option<String>,
+}
+
+/// WebSearchResult projection from the core event model.
+#[napi(object)]
+pub struct JsWebSearchResult {
+    pub kind: Option<String>,
+    pub title: Option<String>,
+    pub url: Option<String>,
+    pub domain: Option<String>,
+    pub snippet: Option<String>,
+    pub ref_id: Option<String>,
+    pub raw: serde_json::Value,
+}
+
+/// WebSearch projection from the core event model.
+#[napi(object)]
+pub struct JsWebSearch {
+    pub query: String,
+    pub action: Option<JsWebSearchAction>,
+    pub results: Option<Vec<JsWebSearchResult>>,
+}
+
+/// McpResult projection from the core event model.
+#[napi(object)]
+pub struct JsMcpResult {
+    pub content: Vec<serde_json::Value>,
+    pub structured_content: Option<serde_json::Value>,
+    pub meta: Option<serde_json::Value>,
+}
+
+/// McpCall projection from the core event model.
+#[napi(object)]
+pub struct JsMcpCall {
+    pub server: String,
+    pub tool: String,
+    pub arguments: Option<serde_json::Value>,
+    pub result: Option<JsMcpResult>,
+    pub error: Option<String>,
+}
+
+/// TodoStep projection from the core event model.
+#[napi(object)]
+pub struct JsTodoStep {
+    pub text: String,
+    pub completed: bool,
+}
+
 /// Per-model usage reported by an agent.
 #[napi(object)]
 pub struct JsModelUsage {
+    pub reasoning_output_tokens: i64,
     pub input_tokens: i64,
     pub output_tokens: i64,
     pub cache_read_input_tokens: i64,
@@ -70,6 +155,10 @@ pub struct JsFileChange {
 /// A typed projection of an agent item.
 #[napi(object)]
 pub struct JsItem {
+    pub phase: Option<String>,
+    pub web_search: Option<JsWebSearch>,
+    pub mcp: Option<JsMcpCall>,
+    pub todos: Option<Vec<JsTodoStep>>,
     pub id: String,
     #[napi(js_name = "type")]
     pub kind: String,
@@ -89,6 +178,14 @@ pub struct JsItem {
 /// One decoded agent event.
 #[napi(object)]
 pub struct JsEvent {
+    pub structured_output: Option<serde_json::Value>,
+    pub invocation_usage: Option<JsUsage>,
+    pub session_usage: Option<JsUsage>,
+    pub parent_tool_use_id: String,
+    pub result_index: Option<i32>,
+    pub failure_reason: String,
+    pub delta: Option<JsStreamDelta>,
+    pub task: Option<JsTaskUpdate>,
     #[napi(js_name = "type")]
     pub kind: String,
     pub run_id: String,
@@ -103,6 +200,9 @@ pub struct JsEvent {
 #[napi(object)]
 #[derive(Default)]
 pub struct JsRunResult {
+    pub structured_output: Option<serde_json::Value>,
+    pub invocation_usage: Option<JsUsage>,
+    pub session_usage: Option<JsUsage>,
     pub run_id: String,
     pub thread_id: String,
     pub final_message: String,
@@ -116,6 +216,7 @@ pub struct JsRunResult {
 /// A typed run error.
 #[napi(object)]
 pub struct JsError {
+    pub failure_reason: Option<String>,
     /// One of: `promptRequired`, `invalidRequest`, `exit`, `decode`, `codex`,
     /// `claude`, `grok`, `handler`, `cancelled`, `process`.
     pub kind: String,
@@ -334,6 +435,8 @@ pub struct JsRequest {
     pub dangerously_bypass_sandbox: Option<bool>,
     pub dangerously_bypass_hooks: Option<bool>,
     pub env: Option<HashMap<String, String>>,
+    pub include_partial_messages: Option<bool>,
+    pub fork_id: Option<String>,
     pub resume_id: Option<String>,
     pub resume_last: Option<bool>,
     pub resume_all: Option<bool>,
@@ -401,6 +504,7 @@ fn invalid_request(message: String) -> JsError {
         message,
         code: None,
         stderr: None,
+        failure_reason: None,
         line: None,
     }
 }
@@ -452,6 +556,8 @@ fn to_core_request(req: JsRequest) -> Result<Request, JsError> {
         dangerously_bypass_sandbox: req.dangerously_bypass_sandbox.unwrap_or(false),
         dangerously_bypass_hooks: req.dangerously_bypass_hooks.unwrap_or(false),
         env: req.env.unwrap_or_default().into_iter().collect(),
+        fork_id: req.fork_id,
+        include_partial_messages: req.include_partial_messages.unwrap_or(false),
         resume_id: req.resume_id,
         resume_last: req.resume_last.unwrap_or(false),
         resume_all: req.resume_all.unwrap_or(false),
@@ -528,6 +634,7 @@ fn to_js_usage(usage: &Usage) -> JsUsage {
 
 fn to_js_model_usage(usage: &CoreModelUsage) -> JsModelUsage {
     JsModelUsage {
+        reasoning_output_tokens: usage.reasoning_output_tokens,
         input_tokens: usage.input_tokens,
         output_tokens: usage.output_tokens,
         cache_read_input_tokens: usage.cache_read_input_tokens,
@@ -539,8 +646,98 @@ fn to_js_model_usage(usage: &CoreModelUsage) -> JsModelUsage {
     }
 }
 
+fn to_js_stream_delta(v: &codexcw::StreamDelta) -> JsStreamDelta {
+    JsStreamDelta {
+        kind: v.kind.clone(),
+        text: v.text.clone(),
+        index: v.index,
+    }
+}
+
+fn to_js_task_update(v: &codexcw::TaskUpdate) -> JsTaskUpdate {
+    JsTaskUpdate {
+        description: v.description.clone(),
+        summary: v.summary.clone(),
+        usage: v.usage.as_ref().map(|usage| JsTaskUsage {
+            duration_ms: usage.duration_ms,
+            tool_uses: usage.tool_uses,
+            total_tokens: usage.total_tokens,
+        }),
+        kind: v.kind.clone(),
+        id: v.id.clone(),
+        run_id: v.run_id.clone(),
+        tool_use_id: v.tool_use_id.clone(),
+        status: v.status.clone(),
+    }
+}
+
+fn to_js_web_search_action(v: &codexcw::WebSearchAction) -> JsWebSearchAction {
+    JsWebSearchAction {
+        kind: v.kind.clone(),
+        query: v.query.clone(),
+        queries: v.queries.clone(),
+        url: v.url.clone(),
+        pattern: v.pattern.clone(),
+    }
+}
+
+fn to_js_web_search_result(v: &codexcw::WebSearchResult) -> JsWebSearchResult {
+    JsWebSearchResult {
+        kind: v.kind.clone(),
+        title: v.title.clone(),
+        url: v.url.clone(),
+        domain: v.domain.clone(),
+        snippet: v.snippet.clone(),
+        ref_id: v.ref_id.clone(),
+        raw: v.raw.clone(),
+    }
+}
+
+fn to_js_web_search(v: &codexcw::WebSearch) -> JsWebSearch {
+    JsWebSearch {
+        query: v.query.clone(),
+        action: v.action.as_ref().map(to_js_web_search_action),
+        results: v
+            .results
+            .as_ref()
+            .map(|entries| entries.iter().map(to_js_web_search_result).collect()),
+    }
+}
+
+fn to_js_mcp_result(v: &codexcw::McpResult) -> JsMcpResult {
+    JsMcpResult {
+        content: v.content.clone(),
+        structured_content: v.structured_content.clone(),
+        meta: v.meta.clone(),
+    }
+}
+
+fn to_js_mcp_call(v: &codexcw::McpCall) -> JsMcpCall {
+    JsMcpCall {
+        server: v.server.clone(),
+        tool: v.tool.clone(),
+        arguments: v.arguments.clone(),
+        result: v.result.as_ref().map(to_js_mcp_result),
+        error: v.error.clone(),
+    }
+}
+
+fn to_js_todo_step(v: &codexcw::TodoStep) -> JsTodoStep {
+    JsTodoStep {
+        text: v.text.clone(),
+        completed: v.completed,
+    }
+}
+
 fn to_js_item(item: &Item) -> JsItem {
     JsItem {
+        phase: item.phase.clone(),
+        web_search: item.web_search.as_ref().map(to_js_web_search),
+        mcp: item.mcp.as_ref().map(to_js_mcp_call),
+        todos: item
+            .todos
+            .as_ref()
+            .map(|entries| entries.iter().map(to_js_todo_step).collect()),
         id: item.id.clone(),
         kind: item.kind.as_str().to_string(),
         status: item.status.clone(),
@@ -569,7 +766,9 @@ fn to_js_event(event: &Event) -> JsEvent {
     let mut usage = None;
     let mut error = None;
     match &event.payload {
-        EventPayload::ItemStarted(i) | EventPayload::ItemCompleted(i) => item = Some(to_js_item(i)),
+        EventPayload::ItemStarted(i)
+        | EventPayload::ItemUpdated(i)
+        | EventPayload::ItemCompleted(i) => item = Some(to_js_item(i)),
         EventPayload::TurnCompleted { usage: u } => usage = Some(to_js_usage(u)),
         EventPayload::TurnFailed { error: e, usage: u } => {
             error = Some(e.message.clone());
@@ -579,6 +778,14 @@ fn to_js_event(event: &Event) -> JsEvent {
         _ => {}
     }
     JsEvent {
+        structured_output: event.structured_output.clone(),
+        invocation_usage: event.invocation_usage.as_ref().map(to_js_usage),
+        session_usage: event.session_usage.as_ref().map(to_js_usage),
+        parent_tool_use_id: event.parent_tool_use_id.clone(),
+        result_index: event.result_index,
+        failure_reason: event.failure_reason.clone(),
+        delta: event.delta.as_ref().map(to_js_stream_delta),
+        task: event.task.as_ref().map(to_js_task_update),
         kind: event.kind.as_str().to_string(),
         run_id: event.run_id.clone(),
         thread_id: event.thread_id.clone(),
@@ -591,6 +798,9 @@ fn to_js_event(event: &Event) -> JsEvent {
 
 fn to_js_result(result: &RunResult) -> JsRunResult {
     JsRunResult {
+        structured_output: result.structured_output.clone(),
+        invocation_usage: result.invocation_usage.as_ref().map(to_js_usage),
+        session_usage: result.session_usage.as_ref().map(to_js_usage),
         run_id: result.run_id.clone(),
         thread_id: result.thread_id.clone(),
         final_message: result.final_message.clone(),
@@ -610,6 +820,7 @@ fn to_js_error(error: &codexcw::Error) -> JsError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
         InvalidRequest(_) => invalid_request(error.to_string()),
@@ -622,6 +833,7 @@ fn to_js_error(error: &codexcw::Error) -> JsError {
             message: error.to_string(),
             code: Some(*code),
             stderr: Some(stderr.clone()),
+            failure_reason: None,
             line: None,
         },
         Decode { line, .. } => JsError {
@@ -629,27 +841,34 @@ fn to_js_error(error: &codexcw::Error) -> JsError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: Some(*line as u32),
         },
-        Codex { .. } => JsError {
+        Codex { event, .. } => JsError {
             kind: "codex".to_string(),
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: (!event.failure_reason.is_empty())
+                .then(|| event.failure_reason.clone()),
             line: None,
         },
-        Claude { .. } => JsError {
+        Claude { event, .. } => JsError {
             kind: "claude".to_string(),
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: (!event.failure_reason.is_empty())
+                .then(|| event.failure_reason.clone()),
             line: None,
         },
-        Grok { .. } => JsError {
+        Grok { event, .. } => JsError {
             kind: "grok".to_string(),
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: (!event.failure_reason.is_empty())
+                .then(|| event.failure_reason.clone()),
             line: None,
         },
         Handler(_) => JsError {
@@ -657,6 +876,7 @@ fn to_js_error(error: &codexcw::Error) -> JsError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
         Cancelled => JsError {
@@ -664,6 +884,7 @@ fn to_js_error(error: &codexcw::Error) -> JsError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
         Process(_) => JsError {
@@ -671,6 +892,7 @@ fn to_js_error(error: &codexcw::Error) -> JsError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
     }
@@ -935,6 +1157,7 @@ fn clone_js_error(error: &JsError) -> JsError {
         message: error.message.clone(),
         code: error.code,
         stderr: error.stderr.clone(),
+        failure_reason: error.failure_reason.clone(),
         line: error.line,
     }
 }

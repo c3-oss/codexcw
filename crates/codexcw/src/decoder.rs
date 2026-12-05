@@ -17,13 +17,30 @@ struct WireEvent {
     #[serde(default)]
     thread_id: String,
     #[serde(default)]
-    usage: Usage,
+    usage: Option<WireUsage>,
     #[serde(default)]
     item: Option<Box<RawValue>>,
     #[serde(default)]
     error: Option<Box<RawValue>>,
     #[serde(default)]
     message: String,
+}
+
+#[derive(Deserialize)]
+struct WireUsage {
+    #[serde(flatten)]
+    usage: Usage,
+    cache_write_input_tokens: Option<i64>,
+}
+
+impl WireUsage {
+    fn normalize(self) -> Usage {
+        let mut usage = self.usage;
+        if let Some(write) = self.cache_write_input_tokens {
+            usage.cache_creation_input_tokens = write;
+        }
+        normalize_codex_usage(usage)
+    }
 }
 
 #[derive(Deserialize)]
@@ -36,6 +53,8 @@ struct WireItem {
     status: String,
     #[serde(default)]
     text: String,
+    #[serde(default)]
+    phase: Option<String>,
     #[serde(default)]
     message: String,
     #[serde(default)]
@@ -79,8 +98,12 @@ pub(crate) fn decode_event(
         received_at: now,
         raw,
         payload: EventPayload::Other,
+        ..Default::default()
     };
 
+    if matches!(event.kind, EventKind::TurnCompleted | EventKind::TurnFailed) {
+        event.session_usage = wire.usage.map(WireUsage::normalize);
+    }
     event.payload = match event.kind {
         EventKind::ThreadStarted => {
             event.thread_id = wire.thread_id.clone();
@@ -90,12 +113,13 @@ pub(crate) fn decode_event(
         }
         EventKind::TurnStarted => EventPayload::TurnStarted,
         EventKind::TurnCompleted => EventPayload::TurnCompleted {
-            usage: normalize_codex_usage(wire.usage),
+            usage: event.session_usage.clone().unwrap_or_default(),
         },
         EventKind::TurnFailed => EventPayload::TurnFailed {
             error: decode_event_error(wire.error.as_deref()),
-            usage: normalize_codex_usage(wire.usage),
+            usage: event.session_usage.clone().unwrap_or_default(),
         },
+        EventKind::ItemUpdated => EventPayload::ItemUpdated(decode_item(wire.item.as_deref())?),
         EventKind::ItemStarted => EventPayload::ItemStarted(decode_item(wire.item.as_deref())?),
         EventKind::ItemCompleted => EventPayload::ItemCompleted(decode_item(wire.item.as_deref())?),
         EventKind::Error => {
@@ -113,7 +137,7 @@ pub(crate) fn decode_event(
                 raw: raw_error,
             })
         }
-        EventKind::Other(_) => EventPayload::Other,
+        _ => EventPayload::Other,
     };
 
     Ok(event)
@@ -126,12 +150,13 @@ fn decode_item(raw: Option<&RawValue>) -> Result<Item, String> {
         return Err("missing item payload".to_string());
     }
     let wire: WireItem = serde_json::from_str(text).map_err(|err| err.to_string())?;
-    Ok(Item {
+    let mut item = Item {
         id: wire.id,
         kind: ItemKind::from_wire(&wire.kind),
         status: wire.status,
         raw: text.to_string(),
         text: wire.text,
+        phase: wire.phase,
         message: wire.message,
         command: wire.command,
         aggregated_output: wire.aggregated_output,
@@ -140,7 +165,27 @@ fn decode_item(raw: Option<&RawValue>) -> Result<Item, String> {
         tool: wire.tool,
         sender_thread_id: wire.sender_thread_id,
         receiver_thread_ids: wire.receiver_thread_ids,
-    })
+        ..Default::default()
+    };
+    match item.kind {
+        ItemKind::WebSearch => {
+            item.web_search = Some(serde_json::from_str(text).map_err(|e| e.to_string())?)
+        }
+        ItemKind::McpToolCall => {
+            item.mcp = Some(serde_json::from_str(text).map_err(|e| e.to_string())?)
+        }
+        ItemKind::TodoList => {
+            #[derive(Deserialize)]
+            struct TodoList {
+                items: Option<Vec<crate::TodoStep>>,
+            }
+            item.todos = serde_json::from_str::<TodoList>(text)
+                .map_err(|e| e.to_string())?
+                .items;
+        }
+        _ => {}
+    }
+    Ok(item)
 }
 
 /// Derives the total when Codex omits `total_tokens`. `cached_input_tokens`
@@ -180,6 +225,73 @@ fn decode_event_error(raw: Option<&RawValue>) -> ErrorPayload {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn decodes_codex_stream_projections() {
+        let source = include_str!("../tests/fixtures/streams/codex.jsonl");
+        let events: Vec<_> = source
+            .lines()
+            .map(|line| decode_event(line.as_bytes(), "run", "", SystemTime::now()).unwrap())
+            .collect();
+        assert!(events[3].item_updated().unwrap().todos.as_ref().unwrap()[0].completed);
+        let search = |i: usize| {
+            events[i]
+                .item_completed()
+                .unwrap()
+                .web_search
+                .as_ref()
+                .unwrap()
+        };
+        assert!(events[4]
+            .item_started()
+            .unwrap()
+            .web_search
+            .as_ref()
+            .unwrap()
+            .results
+            .is_none());
+        assert_eq!(
+            search(5).results.as_ref().unwrap()[0].title.as_deref(),
+            Some("Example")
+        );
+        assert_eq!(
+            search(5).results.as_ref().unwrap()[1].raw["reason"],
+            "unavailable"
+        );
+        assert_eq!(search(6).results.as_ref().unwrap().len(), 0);
+        let mcp = events[7].item_completed().unwrap().mcp.as_ref().unwrap();
+        assert_eq!(
+            mcp.result
+                .as_ref()
+                .unwrap()
+                .structured_content
+                .as_ref()
+                .unwrap()["color"],
+            "GOLD"
+        );
+        assert_eq!(
+            events[8]
+                .item_completed()
+                .unwrap()
+                .mcp
+                .as_ref()
+                .unwrap()
+                .error
+                .as_deref(),
+            Some("approval required")
+        );
+        assert_eq!(
+            events[10].item_completed().unwrap().phase.as_deref(),
+            Some("final_answer")
+        );
+        let EventPayload::TurnCompleted { usage } = &events[12].payload else {
+            panic!("expected turn.completed")
+        };
+        assert_eq!(
+            (usage.cache_creation_input_tokens, usage.total_tokens),
+            (3, 25)
+        );
+    }
 
     #[test]
     fn decodes_thread_started_and_backfills_thread_id() {

@@ -1,5 +1,6 @@
 //! Decoded agent events and their typed payloads.
 
+use crate::codex_items::{McpCall, TodoStep, WebSearch};
 use std::collections::HashMap;
 use std::time::SystemTime;
 
@@ -19,6 +20,8 @@ pub enum EventKind {
     TurnFailed,
     /// `item.started` — the agent started a streamed item.
     ItemStarted,
+    /// `item.updated` — an existing item changed.
+    ItemUpdated,
     /// `item.completed` — the agent completed a streamed item.
     ItemCompleted,
     /// `error` — a top-level Codex error.
@@ -36,6 +39,7 @@ impl EventKind {
             EventKind::TurnCompleted => "turn.completed",
             EventKind::TurnFailed => "turn.failed",
             EventKind::ItemStarted => "item.started",
+            EventKind::ItemUpdated => "item.updated",
             EventKind::ItemCompleted => "item.completed",
             EventKind::Error => "error",
             EventKind::Other(value) => value,
@@ -49,6 +53,7 @@ impl EventKind {
             "turn.completed" => EventKind::TurnCompleted,
             "turn.failed" => EventKind::TurnFailed,
             "item.started" => EventKind::ItemStarted,
+            "item.updated" => EventKind::ItemUpdated,
             "item.completed" => EventKind::ItemCompleted,
             "error" => EventKind::Error,
             other => EventKind::Other(other.to_string()),
@@ -79,6 +84,8 @@ pub enum ItemKind {
     McpToolCall,
     /// `web_search` — a web search operation.
     WebSearch,
+    /// `todo_list` — the current Codex plan snapshot.
+    TodoList,
     /// `plan_update` — an agent plan update.
     PlanUpdate,
     /// `tool_call` — a generic tool call from an agent.
@@ -102,6 +109,7 @@ impl ItemKind {
             ItemKind::FileChange => "file_change",
             ItemKind::McpToolCall => "mcp_tool_call",
             ItemKind::WebSearch => "web_search",
+            ItemKind::TodoList => "todo_list",
             ItemKind::PlanUpdate => "plan_update",
             ItemKind::ToolCall => "tool_call",
             ItemKind::CollabToolCall => "collab_tool_call",
@@ -118,6 +126,7 @@ impl ItemKind {
             "file_change" => ItemKind::FileChange,
             "mcp_tool_call" => ItemKind::McpToolCall,
             "web_search" => ItemKind::WebSearch,
+            "todo_list" => ItemKind::TodoList,
             "plan_update" => ItemKind::PlanUpdate,
             "tool_call" => ItemKind::ToolCall,
             "collab_tool_call" => ItemKind::CollabToolCall,
@@ -139,7 +148,7 @@ pub struct Usage {
     /// Number of input tokens consumed.
     #[serde(default)]
     pub input_tokens: i64,
-    /// Number of input tokens written to Claude's prompt cache.
+    /// Number of input tokens written to the agent's prompt cache.
     #[serde(default)]
     pub cache_creation_input_tokens: i64,
     /// Number of cached input tokens.
@@ -151,7 +160,7 @@ pub struct Usage {
     /// Number of reasoning output tokens.
     #[serde(default)]
     pub reasoning_output_tokens: i64,
-    /// Total token count for the full run, subagents included. When the
+    /// Total token count for this usage snapshot, subagents included. When the
     /// agent omits an explicit total it is derived: input plus output tokens
     /// for Codex, and per-model sums when Claude or Grok reports model usage.
     #[serde(default)]
@@ -168,6 +177,9 @@ pub struct Usage {
 #[derive(Clone, Debug, Default, PartialEq, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelUsage {
+    /// Number of reported thinking tokens within output tokens.
+    #[serde(default, rename = "thinkingTokens")]
+    pub reasoning_output_tokens: i64,
     /// Number of input tokens consumed.
     #[serde(default)]
     pub input_tokens: i64,
@@ -216,6 +228,14 @@ pub struct Item {
     pub status: String,
     /// Original nested item payload as JSON text.
     pub raw: String,
+    /// Model-reported agent-message phase, when available.
+    pub phase: Option<String>,
+    /// Action and available results for a web search.
+    pub web_search: Option<WebSearch>,
+    /// MCP invocation, result or tool error.
+    pub mcp: Option<McpCall>,
+    /// Current Codex plan snapshot.
+    pub todos: Option<Vec<TodoStep>>,
     /// Assistant text for `agent_message` items.
     pub text: String,
     /// Error text for `error` items.
@@ -285,6 +305,8 @@ pub enum EventPayload {
     },
     /// Payload for `item.started`.
     ItemStarted(Item),
+    /// Payload for `item.updated`.
+    ItemUpdated(Item),
     /// Payload for `item.completed`.
     ItemCompleted(Item),
     /// Payload for a top-level `error`.
@@ -296,6 +318,22 @@ pub enum EventPayload {
 /// One decoded agent event.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Event {
+    /// Structured result reported by the agent.
+    pub structured_output: Option<serde_json::Value>,
+    /// Usage attributable to this invocation when available.
+    pub invocation_usage: Option<Usage>,
+    /// Cumulative session usage when reported.
+    pub session_usage: Option<Usage>,
+    /// Parent tool call for a nested message.
+    pub parent_tool_use_id: String,
+    /// Native result index when present.
+    pub result_index: Option<i32>,
+    /// Machine-readable reason for termination.
+    pub failure_reason: String,
+    /// Partial Messages stream payload.
+    pub delta: Option<StreamDelta>,
+    /// Task lifecycle update.
+    pub task: Option<TaskUpdate>,
     /// Normalized top-level event type.
     pub kind: EventKind,
     /// Wrapper-assigned run id.
@@ -319,6 +357,14 @@ impl Event {
         }
     }
 
+    /// Returns the updated item for an `item.updated` event.
+    pub fn item_updated(&self) -> Option<&Item> {
+        match &self.payload {
+            EventPayload::ItemUpdated(item) => Some(item),
+            _ => None,
+        }
+    }
+
     /// Returns the started item when this is an `item.started` event.
     pub fn item_started(&self) -> Option<&Item> {
         match &self.payload {
@@ -326,4 +372,69 @@ impl Event {
             _ => None,
         }
     }
+}
+
+/// A partial Messages stream event.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StreamDelta {
+    /// Native event or delta kind.
+    pub kind: String,
+    /// Incremental text, thinking, or JSON argument fragment.
+    pub text: String,
+    /// Content block index when supplied.
+    pub index: Option<i32>,
+}
+
+/// A task lifecycle event.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TaskUpdate {
+    /// Task description supplied at startup.
+    pub description: String,
+    /// Completion summary supplied by the agent.
+    pub summary: String,
+    /// Counters for this task when reported.
+    pub usage: Option<TaskUsage>,
+    /// Native event or delta kind.
+    pub kind: String,
+    /// Task identifier.
+    pub id: String,
+    /// Identifier of the task run.
+    pub run_id: String,
+    /// Tool call associated with this task.
+    pub tool_use_id: String,
+    /// Native task status.
+    pub status: String,
+}
+
+impl Default for Event {
+    fn default() -> Self {
+        Self {
+            kind: EventKind::Other(String::new()),
+            run_id: String::new(),
+            thread_id: String::new(),
+            received_at: SystemTime::UNIX_EPOCH,
+            raw: String::new(),
+            payload: EventPayload::Other,
+            structured_output: Default::default(),
+            invocation_usage: Default::default(),
+            session_usage: Default::default(),
+            parent_tool_use_id: Default::default(),
+            result_index: Default::default(),
+            failure_reason: Default::default(),
+            delta: Default::default(),
+            task: Default::default(),
+        }
+    }
+}
+
+/// Native counters scoped to a single agent task.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+pub struct TaskUsage {
+    /// Task duration in milliseconds.
+    pub duration_ms: i64,
+    /// Number of tool uses attributed to this task.
+    pub tool_uses: i64,
+    /// Number of tokens attributed to this task.
+    pub total_tokens: i64,
 }

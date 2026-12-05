@@ -291,6 +291,20 @@ _, _ = runner.Run(ctx, codexcw.Request{
 })
 ```
 
+## Reading stream results
+
+Set `IncludePartialMessages` on a Claude or Grok request to receive incremental
+content blocks. The completed assistant message still arrives. With a Claude or
+Grok output schema, read `StructuredOutput` on the run result for the agent's JSON
+value. Use `InvocationUsage` to account for this call and `SessionUsage`
+to display cumulative usage when the CLI supplies it. Grok's native
+`streaming-json` format can report `reasoning_tokens`. The wrapper uses
+`streaming-messages-json` for its message and tool blocks.
+
+For Codex, pass `ForkID` with a prompt to branch from an existing thread.
+The result carries the new thread ID. Resume and fork requests inherit prior
+usage, so only the session total is available for them.
+
 ## Reasoning effort
 
 `Effort` sets the reasoning effort for one run. Codex receives it as

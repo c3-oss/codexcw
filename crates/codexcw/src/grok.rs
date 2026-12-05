@@ -50,6 +50,9 @@ pub(crate) fn prepare_grok(
         args.push("--cwd".to_string());
         args.push(dir);
     }
+    if req.include_partial_messages {
+        args.push("--include-partial-messages".to_string());
+    }
     if let Some(model) = nonempty(&req.model) {
         args.push("--model".to_string());
         args.push(model);
@@ -145,7 +148,7 @@ fn validate_grok_request(req: &Request) -> Result<(), Error> {
         ));
     }
 
-    let unsupported: [(bool, &str); 13] = [
+    let unsupported: [(bool, &str); 14] = [
         (!req.add_dirs.is_empty(), "add dirs"),
         (!req.images.is_empty(), "images"),
         (!req.config.is_empty(), "config overrides"),
@@ -163,6 +166,7 @@ fn validate_grok_request(req: &Request) -> Result<(), Error> {
             "output last message path",
         ),
         (req.dangerously_bypass_hooks, "dangerously bypass hooks"),
+        (nonempty(&req.fork_id).is_some(), "fork id"),
         (req.resume_all, "resume all"),
     ];
     for (set, name) in unsupported {

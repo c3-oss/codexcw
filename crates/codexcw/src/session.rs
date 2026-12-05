@@ -14,13 +14,19 @@ use crate::event::{Event, Usage};
 /// Summary of a completed agent invocation.
 #[derive(Clone, Debug)]
 pub struct RunResult {
+    /// Structured result reported by the agent.
+    pub structured_output: Option<serde_json::Value>,
+    /// Usage attributable to this invocation when available.
+    pub invocation_usage: Option<Usage>,
+    /// Cumulative session usage when reported.
+    pub session_usage: Option<Usage>,
     /// Wrapper-assigned run id.
     pub run_id: String,
     /// Agent thread or session id once known.
     pub thread_id: String,
     /// Last completed `agent_message` text.
     pub final_message: String,
-    /// Token usage from the last `turn.completed`.
+    /// Legacy counters from the last terminal turn event.
     pub usage: Usage,
     /// Every decoded event retained by the run.
     pub events: Vec<Event>,

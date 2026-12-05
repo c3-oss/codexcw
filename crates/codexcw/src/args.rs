@@ -46,6 +46,8 @@ pub(crate) fn prepare(
     let mut args = vec!["exec".to_string()];
     if req.is_resume() {
         args.push("resume".to_string());
+    } else if nonempty(&req.fork_id).is_some() {
+        args.push("fork".to_string());
     }
 
     append_common_args(
@@ -62,10 +64,8 @@ pub(crate) fn prepare(
     if req.resume_all {
         args.push("--all".to_string());
     }
-    if let Some(id) = &req.resume_id {
-        if !id.is_empty() {
-            args.push(id.clone());
-        }
+    if let Some(id) = nonempty(&req.resume_id).or_else(|| nonempty(&req.fork_id)) {
+        args.push(id);
     }
     args.push("-".to_string());
 
@@ -107,17 +107,26 @@ pub(crate) fn validate_request(req: &Request) -> Result<(), Error> {
             "resume id and resume last are mutually exclusive",
         ));
     }
+    let fork = nonempty(&req.fork_id).is_some();
+    if req.include_partial_messages {
+        return Err(Error::invalid(
+            "partial messages are not supported by codex",
+        ));
+    }
+    if fork && (resume || req.resume_all) {
+        return Err(Error::invalid("fork and resume are mutually exclusive"));
+    }
     if req.resume_all && !resume {
         return Err(Error::invalid(
             "resume all requires resume id or resume last",
         ));
     }
-    if resume {
+    if resume || fork {
         let dir = req.dir.as_deref().is_some_and(|d| !d.is_empty());
         let profile = req.profile.as_deref().is_some_and(|p| !p.is_empty());
         if dir || !req.add_dirs.is_empty() || profile {
             return Err(Error::invalid(
-                "dir, add dirs, and profile are not supported by codex exec resume",
+                "dir, add dirs, and profile are not supported by codex exec resume or fork",
             ));
         }
     }
@@ -131,10 +140,10 @@ fn append_common_args(
     default_sandbox: SandboxMode,
     default_approval: ApprovalPolicy,
 ) {
-    let resume = req.is_resume();
+    let continuation = req.is_resume() || nonempty(&req.fork_id).is_some();
 
     args.push("--json".to_string());
-    if !resume {
+    if !continuation {
         args.push("--color".to_string());
         args.push("never".to_string());
     }
@@ -149,7 +158,7 @@ fn append_common_args(
         args.push("-c".to_string());
         args.push(format!("model_reasoning_effort={}", toml_string(&effort)));
     }
-    if !resume {
+    if !continuation {
         if let Some(profile) = nonempty(&req.profile) {
             args.push("-p".to_string());
             args.push(profile);
@@ -187,7 +196,7 @@ fn append_common_args(
         args.push("--dangerously-bypass-approvals-and-sandbox".to_string());
     } else {
         let sandbox = req.sandbox.unwrap_or(default_sandbox);
-        if resume {
+        if continuation {
             args.push("-c".to_string());
             args.push(format!("sandbox_mode=\"{}\"", sandbox.as_str()));
         } else {
@@ -201,7 +210,7 @@ fn append_common_args(
     if req.dangerously_bypass_hooks {
         args.push("--dangerously-bypass-hook-trust".to_string());
     }
-    if !resume {
+    if !continuation {
         if let Some(dir) = nonempty(&req.dir) {
             args.push("-C".to_string());
             args.push(dir);
@@ -259,6 +268,34 @@ mod tests {
 
     fn defaults() -> (SandboxMode, ApprovalPolicy) {
         (SandboxMode::ReadOnly, ApprovalPolicy::Never)
+    }
+
+    #[test]
+    fn forks_explicit_parent() {
+        let (sandbox, approval) = defaults();
+        let req = Request {
+            fork_id: Some("parent".into()),
+            ..Request::new("go")
+        };
+        let args = prepare(&req, sandbox, approval).unwrap().args;
+        assert_eq!(&args[..2], &["exec", "fork"]);
+        assert_eq!(&args[args.len() - 2..], &["parent", "-"]);
+        assert!(args.iter().any(|arg| arg == r#"sandbox_mode="read-only""#));
+        assert!(validate_request(&Request {
+            resume_last: true,
+            ..req.clone()
+        })
+        .is_err());
+        assert!(validate_request(&Request {
+            resume_all: true,
+            ..req
+        })
+        .is_err());
+        assert!(validate_request(&Request {
+            include_partial_messages: true,
+            ..Request::new("go")
+        })
+        .is_err());
     }
 
     #[test]

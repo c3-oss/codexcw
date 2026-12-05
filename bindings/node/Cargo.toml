@@ -12,8 +12,9 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
+serde_json.workspace = true
 codexcw.workspace = true
-napi = { version = "3", default-features = false, features = ["napi8", "tokio_rt"] }
+napi = { version = "3", default-features = false, features = ["napi8", "tokio_rt", "serde-json"] }
 napi-derive = "3"
 tokio.workspace = true
 tokio-stream.workspace = true

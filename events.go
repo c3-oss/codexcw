@@ -24,6 +24,9 @@ const (
 	// EventItemStarted is emitted when an agent starts a streamed item.
 	EventItemStarted EventType = "item.started"
 
+	// EventItemUpdated is emitted when a streamed item changes.
+	EventItemUpdated EventType = "item.updated"
+
 	// EventItemCompleted is emitted when an agent completes a streamed item.
 	EventItemCompleted EventType = "item.completed"
 
@@ -53,6 +56,9 @@ const (
 	// ItemWebSearch carries a web search operation.
 	ItemWebSearch ItemType = "web_search"
 
+	// ItemTodoList carries a Codex plan snapshot.
+	ItemTodoList ItemType = "todo_list"
+
 	// ItemPlanUpdate carries a Codex plan update.
 	ItemPlanUpdate ItemType = "plan_update"
 
@@ -69,6 +75,22 @@ const (
 
 // Event is one decoded or normalized agent JSONL event.
 type Event struct {
+	// StructuredOutput holds the structured result reported by the agent.
+	StructuredOutput json.RawMessage
+	// InvocationUsage reports usage attributable to this invocation when available.
+	InvocationUsage *Usage
+	// SessionUsage reports cumulative session usage when reported.
+	SessionUsage *Usage
+	// ParentToolUseID holds the parent tool call for a nested message.
+	ParentToolUseID string
+	// ResultIndex holds the native result index when present.
+	ResultIndex *int
+	// FailureReason holds the machine-readable reason for termination.
+	FailureReason string
+	// Delta holds the partial Messages stream payload.
+	Delta *StreamDelta
+	// Task holds the task lifecycle update.
+	Task *TaskUpdate
 	// Type is the normalized top-level event type.
 	Type EventType
 
@@ -98,6 +120,9 @@ type Event struct {
 
 	// ItemStarted is set for EventItemStarted.
 	ItemStarted *ItemEvent
+
+	// ItemUpdated is set for EventItemUpdated.
+	ItemUpdated *ItemEvent
 
 	// ItemCompleted is set for EventItemCompleted.
 	ItemCompleted *ItemEvent
@@ -156,7 +181,7 @@ type Usage struct {
 	// CachedInputTokens is the number of cached input tokens.
 	CachedInputTokens int64 `json:"cached_input_tokens"`
 
-	// CacheCreationInputTokens is the number of tokens written to Claude's cache.
+	// CacheCreationInputTokens is the number of tokens written to the agent's prompt cache.
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
 
 	// OutputTokens is the number of output tokens produced.
@@ -165,13 +190,13 @@ type Usage struct {
 	// ReasoningOutputTokens is the number of reasoning output tokens.
 	ReasoningOutputTokens int64 `json:"reasoning_output_tokens"`
 
-	// TotalTokens is the total token count for the full run, subagents
+	// TotalTokens is the total token count for this usage snapshot, subagents
 	// included. When the agent omits an explicit total it is derived: input
 	// plus output tokens for Codex, and the per-model sums when Claude or Grok
 	// reports model usage.
 	TotalTokens int64 `json:"total_tokens"`
 
-	// TotalCostUSD is the total agent-reported run cost in US dollars.
+	// TotalCostUSD is the agent-reported cost of this snapshot in US dollars.
 	TotalCostUSD float64 `json:"total_cost_usd"`
 
 	// ModelUsage contains agent-reported usage grouped by model identifier.
@@ -180,6 +205,9 @@ type Usage struct {
 
 // ModelUsage is usage and cost information for one model.
 type ModelUsage struct {
+	// ReasoningOutputTokens counts reported thinking tokens within output tokens.
+	ReasoningOutputTokens int64 `json:"reasoning_output_tokens"`
+
 	// InputTokens is the number of input tokens consumed.
 	InputTokens int64 `json:"input_tokens"`
 
@@ -225,6 +253,18 @@ type Item struct {
 	// Raw is the original nested item payload.
 	Raw json.RawMessage
 
+	// Phase is the optional agent-message phase, such as final_answer.
+	Phase string
+
+	// WebSearch holds the action and available results of a Codex web search.
+	WebSearch *WebSearch
+
+	// MCP holds the details of a Codex MCP tool invocation.
+	MCP *MCPCall
+
+	// Todos holds the current checklist snapshot for a Codex todo_list.
+	Todos []TodoStep
+
 	// Text is assistant text for agent_message items.
 	Text string
 
@@ -262,4 +302,44 @@ type FileChange struct {
 
 	// Kind is the normalized change kind reported by the agent.
 	Kind string `json:"kind"`
+}
+
+// StreamDelta describes a partial messages stream event.
+type StreamDelta struct {
+	// Kind holds the native event or delta kind.
+	Kind string
+	// Text holds incremental text, thinking, or JSON argument fragment.
+	Text string
+	// Index holds the content block index when supplied.
+	Index *int
+}
+
+// TaskUpdate describes a task lifecycle event.
+type TaskUpdate struct {
+	// Description holds the task description emitted at startup.
+	Description string
+	// Summary holds the task completion summary.
+	Summary string
+	// Usage holds counters for this task when reported.
+	Usage *TaskUsage
+	// Kind holds the native event or delta kind.
+	Kind string
+	// ID holds the task identifier.
+	ID string
+	// RunID holds the identifier of the task run.
+	RunID string
+	// ToolUseID holds the tool call associated with this task.
+	ToolUseID string
+	// Status holds the native task status.
+	Status string
+}
+
+// TaskUsage contains native counters scoped to a single agent task.
+type TaskUsage struct {
+	// DurationMS is the task duration in milliseconds.
+	DurationMS int64 `json:"duration_ms"`
+	// ToolUses counts tools used by this task.
+	ToolUses int64 `json:"tool_uses"`
+	// TotalTokens counts tokens attributed to this task.
+	TotalTokens int64 `json:"total_tokens"`
 }

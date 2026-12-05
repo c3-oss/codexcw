@@ -129,7 +129,7 @@ public sealed class Runner
             ? WriteStdinAsync(process, request, session.Token)
             : CloseStdin(process);
         session.StartForwarding();
-        _ = CollectAsync(session, process, prepared, options?.Handler, stdinTask);
+        _ = CollectAsync(session, process, prepared, options?.Handler, stdinTask, request.ResumeLast || !string.IsNullOrEmpty(request.ResumeId) || !string.IsNullOrEmpty(request.ForkId));
 
         return session;
     }
@@ -369,12 +369,13 @@ public sealed class Runner
         Process process,
         PreparedRun prepared,
         Func<Event, CancellationToken, ValueTask>? handler,
-        Task<Exception?> stdinTask)
+        Task<Exception?> stdinTask, bool resumed)
     {
         var startedAt = DateTimeOffset.Now;
         var events = new List<Event>();
         Event? lastEvent = null;
         var finalMessage = "";
+        Usage? invocationUsage = null; Usage? sessionUsage = null; System.Text.Json.JsonElement? structuredOutput = null;
         var usage = new Usage();
         var threadId = "";
         Exception? runError = null;
@@ -423,7 +424,7 @@ public sealed class Runner
                         {
                             @event = @event with { ThreadId = threadId };
                         }
-                        if (@event.ItemCompleted?.Item is { Kind: ItemKind.AgentMessage } message)
+                        if (@event.ParentToolUseId.Length == 0 && @event.ItemCompleted?.Item is { Kind: ItemKind.AgentMessage, Phase: null or "" or "final_answer" } message)
                         {
                             finalMessage = message.Text;
                         }
@@ -436,6 +437,16 @@ public sealed class Runner
                             usage = @event.TurnFailed.Usage;
                         }
 
+                        if (@event.TurnCompleted is not null || @event.TurnFailed is not null)
+                        {
+                            if (@event.InvocationUsage is null && !resumed)
+                            {
+                                @event = @event with { InvocationUsage = @event.SessionUsage };
+                            }
+                            invocationUsage = @event.InvocationUsage ?? invocationUsage;
+                            sessionUsage = @event.SessionUsage ?? sessionUsage;
+                            structuredOutput = @event.StructuredOutput;
+                        }
                         lastEvent = @event;
                         events.Add(@event);
                         session.InternalWriter.TryWrite(@event);
@@ -501,6 +512,9 @@ public sealed class Runner
                 RunId = session.Id,
                 ThreadId = threadId,
                 FinalMessage = finalMessage,
+                InvocationUsage = invocationUsage,
+                SessionUsage = sessionUsage,
+                StructuredOutput = structuredOutput,
                 Usage = usage,
                 Events = events,
                 Stderr = stderrTail.ToString(),
@@ -526,6 +540,9 @@ public sealed class Runner
                 RunId = session.Id,
                 ThreadId = threadId,
                 FinalMessage = finalMessage,
+                InvocationUsage = invocationUsage,
+                SessionUsage = sessionUsage,
+                StructuredOutput = structuredOutput,
                 Usage = usage,
                 Events = events,
                 Stderr = stderrTail.ToString(),

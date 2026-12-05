@@ -47,8 +47,12 @@ internal static class CodexArgs
         {
             args.Add("resume");
         }
+        else if (!string.IsNullOrEmpty(request.ForkId))
+        {
+            args.Add("fork");
+        }
 
-        AppendCommonArgs(args, request, schemaPath, resume, defaultSandbox, defaultApproval);
+        AppendCommonArgs(args, request, schemaPath, resume || !string.IsNullOrEmpty(request.ForkId), defaultSandbox, defaultApproval);
 
         if (request.ResumeLast)
         {
@@ -61,6 +65,10 @@ internal static class CodexArgs
         if (!string.IsNullOrEmpty(request.ResumeId))
         {
             args.Add(request.ResumeId);
+        }
+        else if (!string.IsNullOrEmpty(request.ForkId))
+        {
+            args.Add(request.ForkId);
         }
         args.Add("-");
 
@@ -88,14 +96,23 @@ internal static class CodexArgs
         {
             throw new InvalidRequestException("resume id and resume last are mutually exclusive");
         }
+        var fork = !string.IsNullOrEmpty(request.ForkId);
+        if (request.IncludePartialMessages)
+        {
+            throw new InvalidRequestException("partial messages are not supported by codex");
+        }
+        if (fork && (resume || request.ResumeAll))
+        {
+            throw new InvalidRequestException("fork and resume are mutually exclusive");
+        }
         if (request.ResumeAll && !resume)
         {
             throw new InvalidRequestException("resume all requires resume id or resume last");
         }
-        if (resume &&
+        if ((resume || fork) &&
             (!string.IsNullOrEmpty(request.Dir) || request.AddDirs.Count > 0 || !string.IsNullOrEmpty(request.Profile)))
         {
-            throw new InvalidRequestException("dir, add dirs, and profile are not supported by codex exec resume");
+            throw new InvalidRequestException("dir, add dirs, and profile are not supported by codex exec resume or fork");
         }
         _ = request.CyberAccessProgram?.ToWire();
     }
@@ -104,12 +121,12 @@ internal static class CodexArgs
         List<string> args,
         Request request,
         string? schemaPath,
-        bool resume,
+        bool continuation,
         SandboxMode defaultSandbox,
         ApprovalPolicy defaultApproval)
     {
         args.Add("--json");
-        if (!resume)
+        if (!continuation)
         {
             args.Add("--color");
             args.Add("never");
@@ -128,7 +145,7 @@ internal static class CodexArgs
             args.Add("-c");
             args.Add($"model_reasoning_effort={TomlString(request.Effort)}");
         }
-        if (!string.IsNullOrEmpty(request.Profile) && !resume)
+        if (!string.IsNullOrEmpty(request.Profile) && !continuation)
         {
             args.Add("-p");
             args.Add(request.Profile);
@@ -176,7 +193,7 @@ internal static class CodexArgs
         else
         {
             var sandbox = (request.Sandbox ?? defaultSandbox).ToWire();
-            if (resume)
+            if (continuation)
             {
                 args.Add("-c");
                 args.Add($"sandbox_mode=\"{sandbox}\"");
@@ -194,7 +211,7 @@ internal static class CodexArgs
         {
             args.Add("--dangerously-bypass-hook-trust");
         }
-        if (!resume)
+        if (!continuation)
         {
             if (!string.IsNullOrEmpty(request.Dir))
             {
