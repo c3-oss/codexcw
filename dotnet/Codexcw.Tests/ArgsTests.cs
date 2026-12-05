@@ -8,6 +8,19 @@ public sealed class CodexArgsTests
         CodexArgs.Prepare(request, SandboxMode.ReadOnly, ApprovalPolicy.Never);
 
     [Fact]
+    public void ForkUsesExplicitParent()
+    {
+        var request = new Request { Prompt = "go", ForkId = "parent" };
+        var args = Prepare(request).Args;
+        Assert.Equal(new[] { "exec", "fork" }, args.Take(2));
+        Assert.Equal(new[] { "parent", "-" }, args.TakeLast(2));
+        Assert.Contains("sandbox_mode=\"read-only\"", args);
+        Assert.Throws<InvalidRequestException>(() => Prepare(request with { ResumeLast = true }));
+        Assert.Throws<InvalidRequestException>(() => Prepare(request with { ResumeAll = true }));
+        Assert.Throws<InvalidRequestException>(() => Prepare(new Request { Prompt = "go", IncludePartialMessages = true }));
+    }
+
+    [Fact]
     public void DefaultsAreAutomationFriendly()
     {
         var prepared = Prepare(new Request { Prompt = "diga oi" });

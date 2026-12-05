@@ -5,6 +5,38 @@ public sealed class ClaudeDecoderTests
     private static IReadOnlyList<Event> Decode(ClaudeDecoder decoder, string line, string threadId = "") =>
         decoder.Decode(line, "run-1", threadId, DateTimeOffset.Now);
 
+    [UnixOnlyFact]
+    public async Task MessagesContractFixtures()
+    {
+        using var dir = new FakeAgentDir();
+        var fake = dir.WriteFakeCodex("cat \"$STREAM_FIXTURE\"");
+        foreach (var agent in new[] { Agent.Claude, Agent.Grok })
+        {
+            var name = agent == Agent.Claude ? "claude" : "grok";
+            var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", name + ".jsonl");
+            var runner = new Runner(new RunnerOptions { Agent = agent, Executable = fake, Env = [$"STREAM_FIXTURE={fixture}"] });
+            var result = await runner.RunAsync(new Request { Prompt = "x" });
+            Assert.True(result.StructuredOutput!.Value.GetProperty("ok").GetBoolean());
+            Assert.Contains(result.Events, e => e.Delta?.Text == "fin");
+            if (agent == Agent.Claude)
+            {
+                Assert.Equal("finished", result.FinalMessage);
+                Assert.Equal(84, result.SessionUsage!.TotalTokens);
+                Assert.Equal(24, result.InvocationUsage!.TotalTokens);
+                Assert.Equal(3, result.Usage.ReasoningOutputTokens);
+                Assert.Contains(result.Events, e => e.ParentToolUseId == "call");
+                Assert.Contains(result.Events, e => e.Task?.Status == "completed");
+            }
+            else
+            {
+                Assert.Equal("done", result.FinalMessage);
+                Assert.Null(result.SessionUsage);
+                Assert.Contains(result.Events, e => e.ItemCompleted?.Item is
+                { Status: "failed", ExitCode: 7, AggregatedOutput: "ok" });
+            }
+        }
+    }
+
     [Fact]
     public void InitEmitsThreadStartedAndTurnStarted()
     {

@@ -54,6 +54,7 @@ export interface ConfigOverride {
 
 /** Per-model usage reported by an agent. */
 export interface ModelUsage {
+  reasoningOutputTokens: number
   inputTokens: number
   outputTokens: number
   cacheReadInputTokens: number
@@ -181,6 +182,72 @@ export interface AccountTokenUsageDailyBucket {
   tokens: string
 }
 
+export interface StreamDelta {
+  kind: string
+  text: string
+  index?: number
+}
+
+export interface TaskUsage {
+  durationMs: number
+  toolUses: number
+  totalTokens: number
+}
+
+export interface TaskUpdate {
+  description: string
+  summary: string
+  usage?: TaskUsage
+  kind: string
+  id: string
+  runId: string
+  toolUseId: string
+  status: string
+}
+
+export interface WebSearchAction {
+  kind: string
+  query?: string
+  queries: string[]
+  url?: string
+  pattern?: string
+}
+
+export interface WebSearchResult {
+  kind?: string
+  title?: string
+  url?: string
+  domain?: string
+  snippet?: string
+  refId?: string
+  raw: unknown
+}
+
+export interface WebSearch {
+  query: string
+  action?: WebSearchAction
+  results?: WebSearchResult[]
+}
+
+export interface McpResult {
+  content: unknown[]
+  structuredContent?: unknown
+  meta?: unknown
+}
+
+export interface McpCall {
+  server: string
+  tool: string
+  arguments?: unknown
+  result?: McpResult
+  error?: string
+}
+
+export interface TodoStep {
+  text: string
+  completed: boolean
+}
+
 /** One file edit inside a `file_change` item. */
 export interface FileChange {
   path: string
@@ -189,6 +256,10 @@ export interface FileChange {
 
 /** A typed projection of an agent item. */
 export interface Item {
+  phase?: string
+  webSearch?: WebSearch
+  mcp?: McpCall
+  todos?: TodoStep[]
   id: string
   type: string
   status: string
@@ -206,14 +277,22 @@ export interface Item {
 
 /** One decoded agent event. */
 export interface CodexEvent {
+  structuredOutput?: unknown
+  invocationUsage?: Usage
+  sessionUsage?: Usage
+  parentToolUseId: string
+  resultIndex?: number
+  failureReason: string
+  delta?: StreamDelta
+  task?: TaskUpdate
   type: string
   runId: string
   threadId: string
   /** The original JSON event text. */
   raw: string
-  /** Set for `item.started` and `item.completed`. */
+  /** Set for item start, update and completion events. */
   item?: Item
-  /** Set for `turn.completed`. */
+  /** Usage on completed and failed turns. */
   usage?: Usage
   /** Set for `error` and `turn.failed`. */
   error?: string
@@ -221,6 +300,9 @@ export interface CodexEvent {
 
 /** Summary of a completed run. */
 export interface RunResult {
+  structuredOutput?: unknown
+  invocationUsage?: Usage
+  sessionUsage?: Usage
   runId: string
   threadId: string
   finalMessage: string
@@ -233,6 +315,8 @@ export interface RunResult {
 
 /** An agent run request. All fields are optional except prompt or stdin. */
 export interface Request {
+  includePartialMessages?: boolean
+  forkId?: string
   prompt?: string
   stdin?: string
   dir?: string
@@ -323,6 +407,7 @@ export type ErrorKind =
 
 /** A typed agent run error. */
 export declare class CodexcwError extends Error {
+  failureReason?: string
   kind: ErrorKind
   /** Process exit code, for `exit` errors. */
   code?: number

@@ -34,6 +34,7 @@ jobs:
         with:
           filters: |
             global:
+              - 'crates/codexcw/tests/fixtures/streams/**'
               - 'devbox.json'
               - 'devbox.lock'
               - 'package.json'

@@ -30,6 +30,7 @@ class CodexcwError extends Error {
     this.name = 'CodexcwError'
     /** @type {string} */
     this.kind = info.kind
+    if (info.failureReason) this.failureReason = info.failureReason
     if (info.code != null) this.code = info.code
     if (info.stderr != null) this.stderr = info.stderr
     if (info.line != null) this.line = info.line

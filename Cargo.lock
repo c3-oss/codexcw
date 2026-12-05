@@ -41,6 +41,7 @@ dependencies = [
  "napi",
  "napi-build",
  "napi-derive",
+ "serde_json",
  "tokio",
  "tokio-stream",
 ]
@@ -51,6 +52,7 @@ version = "0.7.0"
 dependencies = [
  "codexcw",
  "pyo3",
+ "serde_json",
  "tokio",
  "tokio-stream",
 ]
@@ -250,6 +252,8 @@ dependencies = [
  "napi-sys",
  "nohash-hasher",
  "rustc-hash",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 

@@ -34,6 +34,15 @@ from ._codexcw import PyClaudeAccountUsage as ClaudeAccountUsage
 from ._codexcw import PyClaudeAccountUsageWindow as ClaudeAccountUsageWindow
 from ._codexcw import PyEvent as Event
 from ._codexcw import PyFileChange as FileChange
+from ._codexcw import PyStreamDelta as StreamDelta
+from ._codexcw import PyTaskUsage as TaskUsage
+from ._codexcw import PyTaskUpdate as TaskUpdate
+from ._codexcw import PyWebSearchAction as WebSearchAction
+from ._codexcw import PyWebSearchResult as WebSearchResult
+from ._codexcw import PyWebSearch as WebSearch
+from ._codexcw import PyMcpResult as McpResult
+from ._codexcw import PyMcpCall as McpCall
+from ._codexcw import PyTodoStep as TodoStep
 from ._codexcw import PyItem as Item
 from ._codexcw import PyModelUsage as ModelUsage
 from ._codexcw import PyRunEvent as RunEvent
@@ -77,6 +86,15 @@ __all__ = [
     "FileChange",
     "Group",
     "GroupResult",
+    "StreamDelta",
+    "TaskUpdate",
+    "TaskUsage",
+    "WebSearchAction",
+    "WebSearchResult",
+    "WebSearch",
+    "McpResult",
+    "McpCall",
+    "TodoStep",
     "Item",
     "ModelUsage",
     "Request",
@@ -137,6 +155,7 @@ class CodexcwError(Exception):
     def __init__(self, info: "_codexcw.PyError") -> None:
         super().__init__(info.message)
         self.kind: str = info.kind
+        self.failure_reason: Optional[str] = info.failure_reason
         self.code: Optional[int] = info.code
         self.stderr: Optional[str] = info.stderr
         self.line: Optional[int] = info.line
@@ -157,6 +176,7 @@ def _account_usage_or_raise(outcome):
                 message="account usage result missing",
                 code=None,
                 stderr=None,
+                failure_reason=None,
                 line=None,
             )
         )
@@ -248,6 +268,8 @@ class Request:
     # unchecked; the grok agent receives --reasoning-effort. Appended last to keep positional
     # construction of earlier fields stable.
     effort: Optional[str] = None
+    include_partial_messages: bool = False
+    fork_id: Optional[str] = None
 
 
 @dataclass
@@ -332,6 +354,7 @@ class Runner:
                     message=f"unknown agent: {agent}",
                     code=None,
                     stderr=None,
+                    failure_reason=None,
                     line=None,
                 )
             )

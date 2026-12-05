@@ -3,6 +3,7 @@
 from typing import Iterator, List, Optional
 
 class PyModelUsage:
+    reasoning_output_tokens: int
     input_tokens: int
     output_tokens: int
     cache_read_input_tokens: int
@@ -22,11 +23,72 @@ class PyUsage:
     total_cost_usd: float
     model_usage: dict[str, PyModelUsage]
 
+class PyStreamDelta:
+    kind: str
+    text: str
+    index: Optional[int]
+
+class PyTaskUsage:
+    duration_ms: int
+    tool_uses: int
+    total_tokens: int
+
+class PyTaskUpdate:
+    description: str
+    summary: str
+    usage: Optional[PyTaskUsage]
+    kind: str
+    id: str
+    run_id: str
+    tool_use_id: str
+    status: str
+
+class PyWebSearchAction:
+    kind: str
+    query: Optional[str]
+    queries: List[str]
+    url: Optional[str]
+    pattern: Optional[str]
+
+class PyWebSearchResult:
+    kind: Optional[str]
+    title: Optional[str]
+    url: Optional[str]
+    domain: Optional[str]
+    snippet: Optional[str]
+    ref_id: Optional[str]
+    raw: object
+
+class PyWebSearch:
+    query: str
+    action: Optional[PyWebSearchAction]
+    results: Optional[List[PyWebSearchResult]]
+
+class PyMcpResult:
+    content: List[object]
+    structured_content: Optional[object]
+    meta: Optional[object]
+
+class PyMcpCall:
+    server: str
+    tool: str
+    arguments: Optional[object]
+    result: Optional[PyMcpResult]
+    error: Optional[str]
+
+class PyTodoStep:
+    text: str
+    completed: bool
+
 class PyFileChange:
     path: str
     kind: str
 
 class PyItem:
+    phase: Optional[str]
+    web_search: Optional[PyWebSearch]
+    mcp: Optional[PyMcpCall]
+    todos: Optional[List[PyTodoStep]]
     id: str
     type: str
     status: str
@@ -42,6 +104,14 @@ class PyItem:
     receiver_thread_ids: List[str]
 
 class PyEvent:
+    structured_output: Optional[object]
+    invocation_usage: Optional[PyUsage]
+    session_usage: Optional[PyUsage]
+    parent_tool_use_id: str
+    result_index: Optional[int]
+    failure_reason: str
+    delta: Optional[PyStreamDelta]
+    task: Optional[PyTaskUpdate]
     type: str
     run_id: str
     thread_id: str
@@ -51,6 +121,9 @@ class PyEvent:
     error: Optional[str]
 
 class PyRunResult:
+    structured_output: Optional[object]
+    invocation_usage: Optional[PyUsage]
+    session_usage: Optional[PyUsage]
     run_id: str
     thread_id: str
     final_message: str
@@ -61,6 +134,7 @@ class PyRunResult:
     finished_at_ms: float
 
 class PyError:
+    failure_reason: Optional[str]
     kind: str
     message: str
     code: Optional[int]

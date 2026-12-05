@@ -68,6 +68,10 @@ func (c ConfigOverride) String() string {
 
 // Request describes one selected-agent invocation.
 type Request struct {
+	// ForkID selects the Codex thread to fork into a new thread.
+	ForkID string
+	// IncludePartialMessages requests incremental Messages events from Claude or Grok.
+	IncludePartialMessages bool
 	// Prompt is the user instruction sent to the selected agent.
 	Prompt string
 

@@ -442,3 +442,77 @@ func TestLiveClaudeRunNormalizesBashExitAndUsage(t *testing.T) {
 	}
 	assert.True(t, found, "expected a completed Bash item")
 }
+
+func TestMessagesContractFixtures(t *testing.T) {
+	for _, agent := range []Agent{AgentClaude, AgentGrok} {
+		t.Run(string(agent), func(t *testing.T) {
+			path, err := filepath.Abs(filepath.Join("crates/codexcw/tests/fixtures/streams", string(agent)+".jsonl"))
+			require.NoError(t, err)
+			fake := writeFakeCodex(t, `cat "$STREAM_FIXTURE"`)
+			result, err := New(WithAgent(agent), WithExecutable(fake), WithEnv("STREAM_FIXTURE="+path)).Run(context.Background(), Request{Prompt: "x", ResumeID: "session"})
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"ok":true}`, string(result.StructuredOutput))
+			var texts []string
+			for _, ev := range result.Events {
+				if ev.Delta != nil {
+					texts = append(texts, ev.Delta.Text)
+				}
+			}
+			assert.Contains(t, texts, "fin")
+			require.NotNil(t, result.InvocationUsage)
+			if agent == AgentClaude {
+				assert.Equal(t, "finished", result.FinalMessage)
+				require.NotNil(t, result.SessionUsage)
+				assert.EqualValues(t, 84, result.SessionUsage.TotalTokens)
+				assert.EqualValues(t, 24, result.InvocationUsage.TotalTokens)
+				assert.EqualValues(t, 3, result.Usage.ReasoningOutputTokens)
+				assert.EqualValues(t, 4, result.InvocationUsage.ModelUsage["model"].ReasoningOutputTokens)
+				var child, task bool
+				for _, ev := range result.Events {
+					child = child || ev.ParentToolUseID == "call"
+					if ev.Task != nil && ev.Task.Status == "completed" {
+						task = true
+						assert.Equal(t, "Sample checked", ev.Task.Summary)
+						require.Equal(t, &TaskUsage{DurationMS: 120, ToolUses: 2, TotalTokens: 17}, ev.Task.Usage)
+					}
+				}
+				assert.True(t, child)
+				assert.True(t, task)
+			} else {
+				assert.Equal(t, "done", result.FinalMessage)
+				assert.Nil(t, result.SessionUsage)
+				var command *Item
+				for _, ev := range result.Events {
+					if ev.ItemCompleted != nil && ev.ItemCompleted.Item.Type == ItemCommandExecution {
+						command = &ev.ItemCompleted.Item
+					}
+				}
+				require.NotNil(t, command)
+				assert.Equal(t, "failed", command.Status)
+				require.NotNil(t, command.ExitCode)
+				assert.Equal(t, 7, *command.ExitCode)
+				assert.Equal(t, "ok", command.AggregatedOutput)
+			}
+		})
+	}
+}
+
+func TestScopedUsageAvailability(t *testing.T) {
+	for _, agent := range []Agent{AgentCodex, AgentGrok} {
+		t.Run(string(agent), func(t *testing.T) {
+			terminal := `{"type":"turn.completed"`
+			if agent == AgentGrok {
+				terminal = `{"type":"result","subtype":"success"`
+			}
+			fake := writeFakeCodex(t, "cat >/dev/null\n"+"printf '%s\\n' '"+terminal+"}' '"+terminal+",\"usage\":{\"output_tokens\":0}}' '"+terminal+"}'")
+			result, err := New(WithAgent(agent), WithExecutable(fake)).Run(context.Background(), Request{Prompt: "x"})
+			require.NoError(t, err)
+			require.Len(t, result.Events, 3)
+			assert.Nil(t, result.Events[0].InvocationUsage)
+			require.NotNil(t, result.Events[1].InvocationUsage)
+			assert.EqualValues(t, 0, result.Events[1].InvocationUsage.TotalTokens)
+			assert.Nil(t, result.Events[2].InvocationUsage)
+			require.NotNil(t, result.InvocationUsage)
+		})
+	}
+}

@@ -109,6 +109,12 @@ public readonly record struct ConfigOverride(string Key, string Value)
 /// <summary>Describes one selected-agent invocation.</summary>
 public sealed record Request
 {
+    /// <summary>Codex thread to fork into a new thread.</summary>
+    public string? ForkId { get; init; }
+
+    /// <summary>Request incremental Messages events from Claude or Grok.</summary>
+    public bool IncludePartialMessages { get; init; }
+
     /// <summary>The user instruction sent to the selected agent.</summary>
     public string Prompt { get; init; } = "";
 

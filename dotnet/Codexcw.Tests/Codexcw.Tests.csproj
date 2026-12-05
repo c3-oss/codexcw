@@ -16,6 +16,7 @@
     <ProjectReference Include="../Codexcw/Codexcw.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="../../crates/codexcw/tests/fixtures/streams/*.jsonl" Link="fixtures/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="fixtures/**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
