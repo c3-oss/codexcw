@@ -33,6 +33,8 @@ internal sealed class CodexDecoder : IEventDecoder
             Raw = line,
         };
 
+        var usage = type is EventTypes.TurnFailed or EventTypes.TurnCompleted && UsageObject(root) is { } reported
+            ? ParseUsage(reported) : null;
         return type switch
         {
             EventTypes.ThreadStarted => @event with
@@ -46,17 +48,23 @@ internal sealed class CodexDecoder : IEventDecoder
             },
             EventTypes.TurnCompleted => @event with
             {
-                TurnCompleted = new TurnCompletedPayload(ParseUsage(UsageObject(root))),
+                SessionUsage = usage,
+                TurnCompleted = new TurnCompletedPayload(usage ?? new Usage()),
             },
             EventTypes.TurnFailed => @event with
             {
+                SessionUsage = usage,
                 TurnFailed = new TurnFailedPayload(
                     ParseErrorPayload(root.GetElement("error")),
-                    ParseUsage(UsageObject(root))),
+                    usage ?? new Usage()),
             },
             EventTypes.ItemStarted => @event with
             {
                 ItemStarted = new ItemPayload(DecodeItem(root.GetElement("item"))),
+            },
+            EventTypes.ItemUpdated => @event with
+            {
+                ItemUpdated = new ItemPayload(DecodeItem(root.GetElement("item"))),
             },
             EventTypes.ItemCompleted => @event with
             {
@@ -101,6 +109,10 @@ internal sealed class CodexDecoder : IEventDecoder
             Type = type,
             Status = wire.GetStrictString("status"),
             Raw = wire.GetRawText(),
+            Phase = OptionalString(wire, "phase"),
+            WebSearch = type == ItemTypes.WebSearch ? ParseSearch(wire) : null,
+            Mcp = type == ItemTypes.McpToolCall ? ParseMcp(wire) : null,
+            Todos = type == ItemTypes.TodoList ? OptionalArray(wire, "items")?.Select(step => new TodoStep(step.GetStrictString("text"), step.GetStrictBool("completed"))).ToList() : null,
             Text = wire.GetStrictString("text"),
             Message = wire.GetStrictString("message"),
             Command = wire.GetStrictString("command"),
@@ -111,6 +123,45 @@ internal sealed class CodexDecoder : IEventDecoder
             SenderThreadId = wire.GetStrictString("sender_thread_id"),
             ReceiverThreadIds = wire.GetStrictStringList("receiver_thread_ids"),
         };
+    }
+
+    private static JsonElement.ArrayEnumerator? OptionalArray(JsonElement element, string key)
+    {
+        if (element.GetElement(key) is not { } value)
+        {
+            return null;
+        }
+        if (value.ValueKind != JsonValueKind.Array)
+        {
+            throw new FormatException($"field {key}: expected array");
+        }
+        return value.EnumerateArray();
+    }
+
+    private static string? OptionalString(JsonElement element, string key) =>
+        element.GetElement(key) is { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+
+    private static WebSearch ParseSearch(JsonElement item)
+    {
+        var action = item.GetObject("action") is { } op
+            ? new WebSearchAction(op.GetStrictString("type"), OptionalString(op, "query"),
+                op.GetStrictStringList("queries"), OptionalString(op, "url"), OptionalString(op, "pattern"))
+            : null;
+        var results = OptionalArray(item, "results")?.Select(result =>
+            new WebSearchResult(OptionalString(result, "type"), OptionalString(result, "title"),
+                OptionalString(result, "url"), OptionalString(result, "domain"), OptionalString(result, "snippet"),
+                OptionalString(result, "ref_id"), result.Clone())).ToList();
+        return new WebSearch(item.GetStrictString("query"), action, results);
+    }
+
+    private static McpCall ParseMcp(JsonElement item)
+    {
+        var result = item.GetObject("result") is { } response
+            ? new McpResult(OptionalArray(response, "content")?.Select(block => block.Clone()).ToList() ?? [],
+                response.GetElement("structured_content")?.Clone(), response.GetElement("_meta")?.Clone())
+            : null;
+        return new McpCall(item.GetStrictString("server"), item.GetStrictString("tool"),
+            item.GetElement("arguments")?.Clone(), result, item.GetObject("error")?.GetStrictString("message"));
     }
 
     private static List<FileChange> ParseChanges(JsonElement? changes)
@@ -171,7 +222,8 @@ internal sealed class CodexDecoder : IEventDecoder
         {
             InputTokens = wire.GetStrictLong("input_tokens"),
             CachedInputTokens = wire.GetStrictLong("cached_input_tokens"),
-            CacheCreationInputTokens = wire.GetStrictLong("cache_creation_input_tokens"),
+            CacheCreationInputTokens = wire.GetElement("cache_write_input_tokens") is not null
+                ? wire.GetStrictLong("cache_write_input_tokens") : wire.GetStrictLong("cache_creation_input_tokens"),
             OutputTokens = wire.GetStrictLong("output_tokens"),
             ReasoningOutputTokens = wire.GetStrictLong("reasoning_output_tokens"),
             TotalTokens = wire.GetStrictLong("total_tokens"),

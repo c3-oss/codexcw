@@ -1,0 +1,11 @@
+{"type":"system","subtype":"init","session_id":"session"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"waiting"}]}}
+{"type":"system","subtype":"task_started","description":"Check the sample","task_id":"child","tool_use_id":"call","run_id":"task-run"}
+{"type":"assistant","message":{"content":[{"type":"text","text":"child answer"}]},"parent_tool_use_id":"call"}
+{"type":"system","subtype":"task_notification","summary":"Sample checked","usage":{"duration_ms":120,"tool_uses":2,"total_tokens":17},"task_id":"child","tool_use_id":"call","status":"completed"}
+{"type":"system","subtype":"init","session_id":"session"}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"fin"}}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"finished"}]}}
+{"type":"result","subtype":"success","result":"waiting","result_index":0,"usage":{"input_tokens":8,"output_tokens":4,"output_tokens_details":{"thinking_tokens":1}},"modelUsage":{"model":{"inputTokens":60,"outputTokens":18,"thinkingTokens":1,"costUSD":0.08}},"model_usage_since_last_result":{"model":{"inputTokens":12,"outputTokens":6,"thinkingTokens":1,"costUSD":0.01}},"total_cost_usd":0.08,"structured_output":{"ok":true}}
+{"type":"result","subtype":"success","result":"waiting","result_index":0,"usage":{"input_tokens":8,"output_tokens":4,"output_tokens_details":{"thinking_tokens":1}},"modelUsage":{"model":{"inputTokens":60,"outputTokens":18,"thinkingTokens":1,"costUSD":0.08}},"model_usage_since_last_result":{"model":{"inputTokens":12,"outputTokens":6,"thinkingTokens":1,"costUSD":0.01}},"total_cost_usd":0.08,"structured_output":{"ok":true}}
+{"type":"result","subtype":"success","result":"finished","result_index":1,"usage":{"input_tokens":4,"output_tokens":4,"output_tokens_details":{"thinking_tokens":3}},"modelUsage":{"model":{"inputTokens":62,"outputTokens":22,"thinkingTokens":4,"costUSD":0.09}},"model_usage_since_last_result":{"model":{"inputTokens":2,"outputTokens":4,"thinkingTokens":3,"costUSD":0.01}},"total_cost_usd":0.09}

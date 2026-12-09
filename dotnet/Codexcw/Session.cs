@@ -6,6 +6,15 @@ namespace C3OSS.Codexcw;
 /// <summary>Summarizes a completed agent invocation.</summary>
 public sealed record RunResult
 {
+    /// <summary>Structured result reported by the agent.</summary>
+    public System.Text.Json.JsonElement? StructuredOutput { get; init; }
+
+    /// <summary>Usage attributable to this invocation when available.</summary>
+    public Usage? InvocationUsage { get; init; }
+
+    /// <summary>Cumulative session usage when reported.</summary>
+    public Usage? SessionUsage { get; init; }
+
     /// <summary>The wrapper-assigned run id.</summary>
     public string RunId { get; init; } = "";
 
@@ -15,7 +24,7 @@ public sealed record RunResult
     /// <summary>The last completed agent_message text.</summary>
     public string FinalMessage { get; init; } = "";
 
-    /// <summary>The last turn.completed usage payload.</summary>
+    /// <summary>Legacy counters from the last terminal turn event.</summary>
     public Usage Usage { get; init; } = new();
 
     /// <summary>Every decoded event retained by the run.</summary>

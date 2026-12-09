@@ -238,6 +238,7 @@ test('claude agent normalizes stream-json events', async () => {
     {
       inputTokens: 18,
       outputTokens: 380,
+      reasoningOutputTokens: 0,
       cacheReadInputTokens: 45921,
       cacheCreationInputTokens: 3944,
       webSearchRequests: 0,
@@ -632,3 +633,57 @@ test(
     assert.match(result.finalMessage.toUpperCase(), /OK/)
   },
 )
+
+test('replays agent stream contracts through the public binding', async () => {
+  const fixtures = join(here, '../../../crates/codexcw/tests/fixtures/streams')
+  async function replay(agent, request, expectedFlag) {
+    const runner = new Runner({
+      agent,
+      executable: join(fixtures, 'replay.sh'),
+      env: { STREAM_FIXTURE: join(fixtures, agent + '.jsonl'), EXPECT_FLAG: expectedFlag },
+    })
+    return runner.run({ prompt: 'replay', ...request })
+  }
+
+  const codex = await replay('codex', { forkId: 'previous' }, 'fork')
+  assert.equal(codex.finalMessage, 'DONE')
+  assert.equal(codex.sessionUsage.cacheCreationInputTokens, 3)
+  assert.equal(codex.invocationUsage, undefined)
+  assert.equal(codex.events.find(e => e.type === 'item.updated').item.todos[0].completed, true)
+  const mcp = codex.events.find(e => e.item?.id === 'mcp').item.mcp
+  assert.deepEqual(mcp.result.structuredContent, { color: 'GOLD' })
+  const searches = codex.events.filter(e => e.item?.webSearch).map(e => e.item.webSearch)
+  assert.equal(searches[0].results, undefined)
+  assert.equal(searches[1].results[0].title, 'Example')
+  assert.deepEqual(searches[2].results, [])
+
+  const claude = await replay('claude', { includePartialMessages: true }, '--include-partial-messages')
+  assert.equal(claude.finalMessage, 'finished')
+  assert.deepEqual(claude.structuredOutput, { ok: true })
+  assert.equal(claude.invocationUsage.totalTokens, 24)
+  assert.equal(claude.sessionUsage.totalTokens, 84)
+  assert.ok(claude.events.some(e => e.delta))
+  assert.equal(claude.events.at(-1).structuredOutput, undefined)
+  assert.deepEqual(claude.events.filter(e => e.item?.type === 'agent_message').map(e => e.item.text),
+    ['waiting', 'child answer', 'finished'])
+  const task = claude.events.find(e => e.task?.usage).task
+  assert.equal(task.summary, 'Sample checked')
+  assert.deepEqual(task.usage, { durationMs: 120, toolUses: 2, totalTokens: 17 })
+
+  const grok = await replay('grok', { includePartialMessages: true }, '--include-partial-messages')
+  assert.equal(grok.events.find(e => e.item?.exitCode === 7).item.status, 'failed')
+  assert.deepEqual(grok.structuredOutput, { ok: true })
+})
+
+test('Claude startup failures retain the provider reason', async () => {
+  const fixtures = join(here, '../../../crates/codexcw/tests/fixtures/streams')
+  const runner = new Runner({
+    agent: 'claude',
+    executable: join(fixtures, 'replay.sh'),
+    env: { STREAM_FIXTURE: join(fixtures, 'startup-failure.jsonl'), STREAM_EXIT: '1' },
+  })
+  await assert.rejects(runner.run({ prompt: 'replay', resumeId: 'missing' }), {
+    kind: 'claude',
+    failureReason: 'resume_target_not_found',
+  })
+})

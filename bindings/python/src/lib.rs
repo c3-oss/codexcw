@@ -44,10 +44,205 @@ fn runtime() -> &'static Runtime {
 // Output value types.
 // ---------------------------------------------------------------------------
 
+/// StreamDelta projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyStreamDelta {
+    #[pyo3(get)]
+    kind: String,
+    #[pyo3(get)]
+    text: String,
+    #[pyo3(get)]
+    index: Option<i32>,
+}
+
+/// Counters reported on a task notification.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyTaskUsage {
+    #[pyo3(get)]
+    duration_ms: i64,
+    #[pyo3(get)]
+    tool_uses: i64,
+    #[pyo3(get)]
+    total_tokens: i64,
+}
+
+/// TaskUpdate projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyTaskUpdate {
+    #[pyo3(get)]
+    description: String,
+    #[pyo3(get)]
+    summary: String,
+    #[pyo3(get)]
+    usage: Option<PyTaskUsage>,
+    #[pyo3(get)]
+    kind: String,
+    #[pyo3(get)]
+    id: String,
+    #[pyo3(get)]
+    run_id: String,
+    #[pyo3(get)]
+    tool_use_id: String,
+    #[pyo3(get)]
+    status: String,
+}
+
+/// WebSearchAction projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyWebSearchAction {
+    #[pyo3(get)]
+    kind: String,
+    #[pyo3(get)]
+    query: Option<String>,
+    #[pyo3(get)]
+    queries: Vec<String>,
+    #[pyo3(get)]
+    url: Option<String>,
+    #[pyo3(get)]
+    pattern: Option<String>,
+}
+
+/// WebSearchResult projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyWebSearchResult {
+    #[pyo3(get)]
+    kind: Option<String>,
+    #[pyo3(get)]
+    title: Option<String>,
+    #[pyo3(get)]
+    url: Option<String>,
+    #[pyo3(get)]
+    domain: Option<String>,
+    #[pyo3(get)]
+    snippet: Option<String>,
+    #[pyo3(get)]
+    ref_id: Option<String>,
+    raw: serde_json::Value,
+}
+
+#[pymethods]
+impl PyWebSearchResult {
+    #[getter]
+    fn raw(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        decode_json(py, self.raw.to_string())
+    }
+}
+
+/// WebSearch projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyWebSearch {
+    #[pyo3(get)]
+    query: String,
+    #[pyo3(get)]
+    action: Option<PyWebSearchAction>,
+    #[pyo3(get)]
+    results: Option<Vec<PyWebSearchResult>>,
+}
+
+/// McpResult projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyMcpResult {
+    content: Vec<serde_json::Value>,
+    structured_content: Option<serde_json::Value>,
+    meta: Option<serde_json::Value>,
+}
+
+#[pymethods]
+impl PyMcpResult {
+    #[getter]
+    fn content(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        decode_json(
+            py,
+            serde_json::to_string(&self.content).expect("JSON value serialization"),
+        )
+    }
+    #[getter]
+    fn structured_content(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let Some(value) = &self.structured_content else {
+            return Ok(py.None());
+        };
+        decode_json(py, value.to_string())
+    }
+    #[getter]
+    fn meta(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let Some(value) = &self.meta else {
+            return Ok(py.None());
+        };
+        decode_json(py, value.to_string())
+    }
+}
+
+/// McpCall projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyMcpCall {
+    #[pyo3(get)]
+    server: String,
+    #[pyo3(get)]
+    tool: String,
+    arguments: Option<serde_json::Value>,
+    #[pyo3(get)]
+    result: Option<PyMcpResult>,
+    #[pyo3(get)]
+    error: Option<String>,
+}
+
+#[pymethods]
+impl PyMcpCall {
+    #[getter]
+    fn arguments(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let Some(value) = &self.arguments else {
+            return Ok(py.None());
+        };
+        decode_json(py, value.to_string())
+    }
+}
+
+/// TodoStep projection from the core event model.
+#[pyclass(frozen, skip_from_py_object)]
+#[derive(Clone)]
+pub struct PyTodoStep {
+    #[pyo3(get)]
+    text: String,
+    #[pyo3(get)]
+    completed: bool,
+}
+
+#[pymethods]
+impl PyRunResult {
+    #[getter]
+    fn structured_output(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let Some(value) = &self.structured_output else {
+            return Ok(py.None());
+        };
+        decode_json(py, value.to_string())
+    }
+}
+
+#[pymethods]
+impl PyEvent {
+    #[getter]
+    fn structured_output(&self, py: Python<'_>) -> PyResult<Py<PyAny>> {
+        let Some(value) = &self.structured_output else {
+            return Ok(py.None());
+        };
+        decode_json(py, value.to_string())
+    }
+}
+
 /// Per-model usage reported by an agent.
 #[pyclass(frozen, skip_from_py_object)]
 #[derive(Clone)]
 pub struct PyModelUsage {
+    #[pyo3(get)]
+    reasoning_output_tokens: i64,
     #[pyo3(get)]
     input_tokens: i64,
     #[pyo3(get)]
@@ -103,6 +298,14 @@ pub struct PyFileChange {
 #[derive(Clone)]
 pub struct PyItem {
     #[pyo3(get)]
+    phase: Option<String>,
+    #[pyo3(get)]
+    web_search: Option<PyWebSearch>,
+    #[pyo3(get)]
+    mcp: Option<PyMcpCall>,
+    #[pyo3(get)]
+    todos: Option<Vec<PyTodoStep>>,
+    #[pyo3(get)]
     id: String,
     #[pyo3(get, name = "type")]
     kind: String,
@@ -134,6 +337,21 @@ pub struct PyItem {
 #[pyclass(frozen, skip_from_py_object)]
 #[derive(Clone)]
 pub struct PyEvent {
+    structured_output: Option<serde_json::Value>,
+    #[pyo3(get)]
+    invocation_usage: Option<PyUsage>,
+    #[pyo3(get)]
+    session_usage: Option<PyUsage>,
+    #[pyo3(get)]
+    parent_tool_use_id: String,
+    #[pyo3(get)]
+    result_index: Option<i32>,
+    #[pyo3(get)]
+    failure_reason: String,
+    #[pyo3(get)]
+    delta: Option<PyStreamDelta>,
+    #[pyo3(get)]
+    task: Option<PyTaskUpdate>,
     #[pyo3(get, name = "type")]
     kind: String,
     #[pyo3(get)]
@@ -154,6 +372,11 @@ pub struct PyEvent {
 #[pyclass(frozen, skip_from_py_object)]
 #[derive(Clone, Default)]
 pub struct PyRunResult {
+    structured_output: Option<serde_json::Value>,
+    #[pyo3(get)]
+    invocation_usage: Option<PyUsage>,
+    #[pyo3(get)]
+    session_usage: Option<PyUsage>,
     #[pyo3(get)]
     run_id: String,
     #[pyo3(get)]
@@ -176,6 +399,8 @@ pub struct PyRunResult {
 #[pyclass(frozen, skip_from_py_object)]
 #[derive(Clone)]
 pub struct PyError {
+    #[pyo3(get)]
+    failure_reason: Option<String>,
     #[pyo3(get)]
     kind: String,
     #[pyo3(get)]
@@ -438,6 +663,8 @@ struct ReqData {
     dangerously_bypass_sandbox: Option<bool>,
     dangerously_bypass_hooks: Option<bool>,
     env: Option<HashMap<String, String>>,
+    include_partial_messages: Option<bool>,
+    fork_id: Option<String>,
     resume_id: Option<String>,
     resume_last: Option<bool>,
     resume_all: Option<bool>,
@@ -491,6 +718,8 @@ impl ReqData {
             dangerously_bypass_sandbox: self.dangerously_bypass_sandbox.unwrap_or(false),
             dangerously_bypass_hooks: self.dangerously_bypass_hooks.unwrap_or(false),
             env: self.env.unwrap_or_default().into_iter().collect(),
+            fork_id: self.fork_id,
+            include_partial_messages: self.include_partial_messages.unwrap_or(false),
             resume_id: self.resume_id,
             resume_last: self.resume_last.unwrap_or(false),
             resume_all: self.resume_all.unwrap_or(false),
@@ -584,6 +813,7 @@ fn invalid_request(message: String) -> PyError {
         message,
         code: None,
         stderr: None,
+        failure_reason: None,
         line: None,
     }
 }
@@ -606,6 +836,10 @@ fn parse_account_usage_timeout(timeout: f64) -> Result<Duration, PyError> {
     })
 }
 
+fn decode_json(py: Python<'_>, text: String) -> PyResult<Py<PyAny>> {
+    Ok(py.import("json")?.call_method1("loads", (text,))?.unbind())
+}
+
 fn to_py_usage(usage: &Usage) -> PyUsage {
     PyUsage {
         input_tokens: usage.input_tokens,
@@ -625,6 +859,7 @@ fn to_py_usage(usage: &Usage) -> PyUsage {
 
 fn to_py_model_usage(usage: &CoreModelUsage) -> PyModelUsage {
     PyModelUsage {
+        reasoning_output_tokens: usage.reasoning_output_tokens,
         input_tokens: usage.input_tokens,
         output_tokens: usage.output_tokens,
         cache_read_input_tokens: usage.cache_read_input_tokens,
@@ -636,8 +871,98 @@ fn to_py_model_usage(usage: &CoreModelUsage) -> PyModelUsage {
     }
 }
 
+fn to_py_stream_delta(v: &codexcw::StreamDelta) -> PyStreamDelta {
+    PyStreamDelta {
+        kind: v.kind.clone(),
+        text: v.text.clone(),
+        index: v.index,
+    }
+}
+
+fn to_py_task_update(v: &codexcw::TaskUpdate) -> PyTaskUpdate {
+    PyTaskUpdate {
+        description: v.description.clone(),
+        summary: v.summary.clone(),
+        usage: v.usage.as_ref().map(|usage| PyTaskUsage {
+            duration_ms: usage.duration_ms,
+            tool_uses: usage.tool_uses,
+            total_tokens: usage.total_tokens,
+        }),
+        kind: v.kind.clone(),
+        id: v.id.clone(),
+        run_id: v.run_id.clone(),
+        tool_use_id: v.tool_use_id.clone(),
+        status: v.status.clone(),
+    }
+}
+
+fn to_py_web_search_action(v: &codexcw::WebSearchAction) -> PyWebSearchAction {
+    PyWebSearchAction {
+        kind: v.kind.clone(),
+        query: v.query.clone(),
+        queries: v.queries.clone(),
+        url: v.url.clone(),
+        pattern: v.pattern.clone(),
+    }
+}
+
+fn to_py_web_search_result(v: &codexcw::WebSearchResult) -> PyWebSearchResult {
+    PyWebSearchResult {
+        kind: v.kind.clone(),
+        title: v.title.clone(),
+        url: v.url.clone(),
+        domain: v.domain.clone(),
+        snippet: v.snippet.clone(),
+        ref_id: v.ref_id.clone(),
+        raw: v.raw.clone(),
+    }
+}
+
+fn to_py_web_search(v: &codexcw::WebSearch) -> PyWebSearch {
+    PyWebSearch {
+        query: v.query.clone(),
+        action: v.action.as_ref().map(to_py_web_search_action),
+        results: v
+            .results
+            .as_ref()
+            .map(|entries| entries.iter().map(to_py_web_search_result).collect()),
+    }
+}
+
+fn to_py_mcp_result(v: &codexcw::McpResult) -> PyMcpResult {
+    PyMcpResult {
+        content: v.content.clone(),
+        structured_content: v.structured_content.clone(),
+        meta: v.meta.clone(),
+    }
+}
+
+fn to_py_mcp_call(v: &codexcw::McpCall) -> PyMcpCall {
+    PyMcpCall {
+        server: v.server.clone(),
+        tool: v.tool.clone(),
+        arguments: v.arguments.clone(),
+        result: v.result.as_ref().map(to_py_mcp_result),
+        error: v.error.clone(),
+    }
+}
+
+fn to_py_todo_step(v: &codexcw::TodoStep) -> PyTodoStep {
+    PyTodoStep {
+        text: v.text.clone(),
+        completed: v.completed,
+    }
+}
+
 fn to_py_item(item: &Item) -> PyItem {
     PyItem {
+        phase: item.phase.clone(),
+        web_search: item.web_search.as_ref().map(to_py_web_search),
+        mcp: item.mcp.as_ref().map(to_py_mcp_call),
+        todos: item
+            .todos
+            .as_ref()
+            .map(|entries| entries.iter().map(to_py_todo_step).collect()),
         id: item.id.clone(),
         kind: item.kind.as_str().to_string(),
         status: item.status.clone(),
@@ -666,7 +991,9 @@ fn to_py_event(event: &Event) -> PyEvent {
     let mut usage = None;
     let mut error = None;
     match &event.payload {
-        EventPayload::ItemStarted(i) | EventPayload::ItemCompleted(i) => item = Some(to_py_item(i)),
+        EventPayload::ItemStarted(i)
+        | EventPayload::ItemUpdated(i)
+        | EventPayload::ItemCompleted(i) => item = Some(to_py_item(i)),
         EventPayload::TurnCompleted { usage: u } => usage = Some(to_py_usage(u)),
         EventPayload::TurnFailed { error: e, usage: u } => {
             error = Some(e.message.clone());
@@ -676,6 +1003,14 @@ fn to_py_event(event: &Event) -> PyEvent {
         _ => {}
     }
     PyEvent {
+        structured_output: event.structured_output.clone(),
+        invocation_usage: event.invocation_usage.as_ref().map(to_py_usage),
+        session_usage: event.session_usage.as_ref().map(to_py_usage),
+        parent_tool_use_id: event.parent_tool_use_id.clone(),
+        result_index: event.result_index,
+        failure_reason: event.failure_reason.clone(),
+        delta: event.delta.as_ref().map(to_py_stream_delta),
+        task: event.task.as_ref().map(to_py_task_update),
         kind: event.kind.as_str().to_string(),
         run_id: event.run_id.clone(),
         thread_id: event.thread_id.clone(),
@@ -688,6 +1023,9 @@ fn to_py_event(event: &Event) -> PyEvent {
 
 fn to_py_result(result: &RunResult) -> PyRunResult {
     PyRunResult {
+        structured_output: result.structured_output.clone(),
+        invocation_usage: result.invocation_usage.as_ref().map(to_py_usage),
+        session_usage: result.session_usage.as_ref().map(to_py_usage),
         run_id: result.run_id.clone(),
         thread_id: result.thread_id.clone(),
         final_message: result.final_message.clone(),
@@ -707,6 +1045,7 @@ fn to_py_error(error: &codexcw::Error) -> PyError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
         InvalidRequest(_) => invalid_request(error.to_string()),
@@ -715,6 +1054,7 @@ fn to_py_error(error: &codexcw::Error) -> PyError {
             message: error.to_string(),
             code: Some(*code),
             stderr: Some(stderr.clone()),
+            failure_reason: None,
             line: None,
         },
         Decode { line, .. } => PyError {
@@ -722,27 +1062,34 @@ fn to_py_error(error: &codexcw::Error) -> PyError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: Some(*line as u32),
         },
-        Codex { .. } => PyError {
+        Codex { event, .. } => PyError {
             kind: "codex".to_string(),
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: (!event.failure_reason.is_empty())
+                .then(|| event.failure_reason.clone()),
             line: None,
         },
-        Claude { .. } => PyError {
+        Claude { event, .. } => PyError {
             kind: "claude".to_string(),
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: (!event.failure_reason.is_empty())
+                .then(|| event.failure_reason.clone()),
             line: None,
         },
-        Grok { .. } => PyError {
+        Grok { event, .. } => PyError {
             kind: "grok".to_string(),
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: (!event.failure_reason.is_empty())
+                .then(|| event.failure_reason.clone()),
             line: None,
         },
         Handler(_) => PyError {
@@ -750,6 +1097,7 @@ fn to_py_error(error: &codexcw::Error) -> PyError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
         Cancelled => PyError {
@@ -757,6 +1105,7 @@ fn to_py_error(error: &codexcw::Error) -> PyError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
         Process(_) => PyError {
@@ -764,6 +1113,7 @@ fn to_py_error(error: &codexcw::Error) -> PyError {
             message: error.to_string(),
             code: None,
             stderr: None,
+            failure_reason: None,
             line: None,
         },
     }
@@ -1299,6 +1649,15 @@ fn _codexcw(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Session>()?;
     m.add_class::<Group>()?;
     m.add_class::<PyEvent>()?;
+    m.add_class::<PyStreamDelta>()?;
+    m.add_class::<PyTaskUsage>()?;
+    m.add_class::<PyTaskUpdate>()?;
+    m.add_class::<PyWebSearchAction>()?;
+    m.add_class::<PyWebSearchResult>()?;
+    m.add_class::<PyWebSearch>()?;
+    m.add_class::<PyMcpResult>()?;
+    m.add_class::<PyMcpCall>()?;
+    m.add_class::<PyTodoStep>()?;
     m.add_class::<PyItem>()?;
     m.add_class::<PyModelUsage>()?;
     m.add_class::<PyUsage>()?;

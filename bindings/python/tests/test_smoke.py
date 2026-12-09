@@ -643,3 +643,57 @@ def test_live_get_account_usage_and_fast_mode(tmp_path):
     )
 
     assert "OK" in result.final_message.upper()
+
+
+def test_replay_agent_stream_contracts():
+    fixtures = Path(__file__).resolve().parents[3] / "crates/codexcw/tests/fixtures/streams"
+
+    def replay(agent, flag, **options):
+        runner = Runner(
+            agent=agent,
+            executable=str(fixtures / "replay.sh"),
+            env={"STREAM_FIXTURE": str(fixtures / (agent + ".jsonl")), "EXPECT_FLAG": flag},
+        )
+        return runner.run(Request(prompt="replay", **options))
+
+    codex = replay("codex", "fork", fork_id="previous")
+    assert codex.final_message == "DONE"
+    assert codex.invocation_usage is None
+    assert codex.session_usage.cache_creation_input_tokens == 3
+    assert next(e.item for e in codex.events if e.type == "item.updated").todos[0].completed
+    mcp = next(e.item.mcp for e in codex.events if e.item and e.item.id == "mcp")
+    assert mcp.result.structured_content == {"color": "GOLD"}
+    searches = [e.item.web_search for e in codex.events if e.item and e.item.web_search]
+    assert searches[0].results is None
+    assert searches[1].results[0].title == "Example"
+    assert searches[2].results == []
+
+    claude = replay("claude", "--include-partial-messages", include_partial_messages=True)
+    assert claude.final_message == "finished"
+    assert claude.structured_output == {"ok": True}
+    assert claude.invocation_usage.total_tokens == 24
+    assert claude.session_usage.total_tokens == 84
+    assert any(e.delta for e in claude.events)
+    assert claude.events[-1].structured_output is None
+    assert [e.item.text for e in claude.events if e.item and e.item.type == "agent_message"] == [
+        "waiting", "child answer", "finished",
+    ]
+    task = next(e.task for e in claude.events if e.task and e.task.usage)
+    assert task.summary == "Sample checked"
+    assert (task.usage.duration_ms, task.usage.tool_uses, task.usage.total_tokens) == (120, 2, 17)
+
+    grok = replay("grok", "--include-partial-messages", include_partial_messages=True)
+    assert next(e.item for e in grok.events if e.item and e.item.exit_code == 7).status == "failed"
+    assert grok.structured_output == {"ok": True}
+
+
+def test_claude_failure_reason_without_init():
+    fixtures = Path(__file__).resolve().parents[3] / "crates/codexcw/tests/fixtures/streams"
+    runner = Runner(
+        agent="claude",
+        executable=str(fixtures / "replay.sh"),
+        env={"STREAM_FIXTURE": str(fixtures / "startup-failure.jsonl"), "STREAM_EXIT": "1"},
+    )
+    with pytest.raises(CodexcwError) as caught:
+        runner.run(Request(prompt="test", resume_id="missing"))
+    assert caught.value.failure_reason == "resume_target_not_found"

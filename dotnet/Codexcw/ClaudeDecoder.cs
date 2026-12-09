@@ -12,7 +12,9 @@ internal sealed class ClaudeDecoder : IEventDecoder
     private readonly Agent _agent;
     private readonly Dictionary<string, Item> _pending = [];
     private readonly Dictionary<string, ulong> _blockSequences = [];
-    private string _lastAgentText = "";
+    private Usage _invocation = new();
+    private readonly HashSet<int> _seenResults = [];
+    private readonly HashSet<(string ParentToolUseId, string Text)> _deliveredText = [];
 
     public ClaudeDecoder(Agent agent = Agent.Claude)
     {
@@ -38,11 +40,13 @@ internal sealed class ClaudeDecoder : IEventDecoder
             ThreadId = sessionId.Length > 0 ? sessionId : threadId,
             ReceivedAt = now,
             Raw = line,
+            ParentToolUseId = root.GetString("parent_tool_use_id"),
         };
 
         return type switch
         {
             "system" => DecodeSystem(baseEvent, root, sessionId),
+            "stream_event" => [DecodeStream(baseEvent, root)],
             "assistant" => DecodeAssistant(baseEvent, root),
             "user" => DecodeUser(baseEvent, root),
             "result" => DecodeResult(baseEvent, root),
@@ -50,9 +54,58 @@ internal sealed class ClaudeDecoder : IEventDecoder
         };
     }
 
+    private static Event DecodeStream(Event baseEvent, JsonElement root)
+    {
+        if (root.GetObject("event") is not { } stream || stream.GetString("type") is not { Length: > 0 } native)
+        {
+            return baseEvent;
+        }
+        var delta = stream.GetObject("delta");
+        var kind = native == "content_block_delta" && delta?.GetString("type") is { Length: > 0 } deltaKind ? deltaKind : native;
+        var field = kind switch
+        {
+            "text_delta" => "text",
+            "thinking_delta" => "thinking",
+            "input_json_delta" => "partial_json",
+            "signature_delta" => "signature",
+            _ => "",
+        };
+        return baseEvent with
+        {
+            Delta = new StreamDelta
+            {
+                Kind = kind,
+                Text = delta?.GetString(field) ?? "",
+                Index = stream.GetStrictNullableInt("index"),
+            },
+        };
+    }
+
     private static IReadOnlyList<Event> DecodeSystem(Event baseEvent, JsonElement root, string sessionId)
     {
-        if (root.GetStrictString("subtype") != "init")
+        var subtype = root.GetStrictString("subtype");
+        if (subtype.StartsWith("task_", StringComparison.Ordinal))
+        {
+            var status = root.GetString("status");
+            var task = new TaskUpdate
+            {
+                Description = root.GetString("description"),
+                Summary = root.GetString("summary"),
+                Usage = root.GetObject("usage") is { } usage ? new TaskUsage
+                {
+                    DurationMs = usage.GetStrictLong("duration_ms"),
+                    ToolUses = usage.GetStrictLong("tool_uses"),
+                    TotalTokens = usage.GetStrictLong("total_tokens"),
+                } : null,
+                Kind = subtype,
+                Id = root.GetString("task_id"),
+                RunId = root.GetString("run_id"),
+                ToolUseId = root.GetString("tool_use_id"),
+                Status = status.Length > 0 ? status : root.GetObject("patch")?.GetString("status") ?? "",
+            };
+            return [baseEvent with { Task = task }];
+        }
+        if (subtype != "init")
         {
             return [baseEvent];
         }
@@ -82,7 +135,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
             switch (block.GetString("type"))
             {
                 case "text":
-                    _lastAgentText = block.GetString("text");
+                    _deliveredText.Add((baseEvent.ParentToolUseId, block.GetString("text")));
                     events.Add(ItemCompleted(baseEvent, new Item
                     {
                         Id = NextBlockId(messageId),
@@ -165,7 +218,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
                 {
                     exitCode = 0;
                 }
-                item = item with { ExitCode = exitCode };
+                item = item with { ExitCode = exitCode, Status = _agent == Agent.Grok && exitCode is not null and not 0 ? "failed" : item.Status };
             }
             if (item.Kind == ItemKind.FileChange && item.Changes.Count > 0)
             {
@@ -203,9 +256,56 @@ internal sealed class ClaudeDecoder : IEventDecoder
 
     private List<Event> DecodeResult(Event baseEvent, JsonElement root)
     {
+        var startupReason = root.GetStrictString("startup_failure_reason");
+        var terminalReason = root.GetStrictString("terminal_reason");
         var usage = ResultUsage(root);
+        var index = root.GetStrictNullableInt("result_index");
+        baseEvent = baseEvent with { ResultIndex = index, StructuredOutput = root.GetElement("structured_output")?.Clone() };
+        if (_agent == Agent.Grok && (root.GetObject("usage") is not null || root.GetObject("modelUsage") is not null))
+        {
+            baseEvent = baseEvent with { InvocationUsage = usage };
+        }
+        if (_agent == Agent.Claude && root.GetObject("modelUsage") is not null)
+        {
+            baseEvent = baseEvent with { SessionUsage = ModelTotals(usage.ModelUsage) with { TotalCostUsd = usage.TotalCostUsd } };
+        }
+        if (_agent == Agent.Claude && root.GetObject("model_usage_since_last_result") is { } delta)
+        {
+            if (index is null || _seenResults.Add(index.Value))
+            {
+                var models = new Dictionary<string, ModelUsage>(_invocation.ModelUsage);
+                foreach (var (name, m) in ReadModels(delta))
+                {
+                    var old = models.GetValueOrDefault(name) ?? new ModelUsage();
+                    models[name] = m with
+                    {
+                        InputTokens = old.InputTokens + m.InputTokens,
+                        OutputTokens = old.OutputTokens + m.OutputTokens,
+                        ReasoningOutputTokens = old.ReasoningOutputTokens + m.ReasoningOutputTokens,
+                        CacheReadInputTokens = old.CacheReadInputTokens + m.CacheReadInputTokens,
+                        CacheCreationInputTokens = old.CacheCreationInputTokens + m.CacheCreationInputTokens,
+                        WebSearchRequests = old.WebSearchRequests + m.WebSearchRequests,
+                        CostUsd = old.CostUsd + m.CostUsd,
+                        ContextWindow = m.ContextWindow == 0 ? old.ContextWindow : m.ContextWindow,
+                        MaxOutputTokens = m.MaxOutputTokens == 0 ? old.MaxOutputTokens : m.MaxOutputTokens
+                    };
+                }
+                _invocation = ModelTotals(models);
+            }
+            baseEvent = baseEvent with { InvocationUsage = _invocation };
+        }
         if (root.GetStrictBool("is_error"))
         {
+            var subtype = root.GetStrictString("subtype");
+            var failureReason = startupReason;
+            if (failureReason.Length == 0)
+            {
+                failureReason = terminalReason;
+            }
+            if (failureReason.Length == 0 && subtype != "success")
+            {
+                failureReason = subtype;
+            }
             var message = root.GetStrictString("result");
             if (message.Length == 0 &&
                 root.GetElement("errors") is { ValueKind: JsonValueKind.Array } errors)
@@ -222,6 +322,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
             [
                 baseEvent with
                 {
+                    FailureReason = failureReason,
                     Kind = EventKind.TurnFailed,
                     Type = EventTypes.TurnFailed,
                     TurnFailed = new TurnFailedPayload(
@@ -233,7 +334,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
 
         var events = new List<Event>();
         var result = root.GetStrictString("result");
-        if (result.Length > 0 && result != _lastAgentText)
+        if (result.Length > 0 && _deliveredText.Add((baseEvent.ParentToolUseId, result)))
         {
             events.Add(ItemCompleted(baseEvent, new Item
             {
@@ -262,25 +363,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
         var cacheRead = wire?.GetStrictLong("cache_read_input_tokens") ?? 0;
         var outputTokens = wire?.GetStrictLong("output_tokens") ?? 0;
 
-        var modelUsage = new Dictionary<string, ModelUsage>();
-        if (root.GetObject("modelUsage") is { } models)
-        {
-            foreach (var entry in models.EnumerateObject())
-            {
-                var model = entry.Value;
-                modelUsage[entry.Name] = new ModelUsage
-                {
-                    InputTokens = model.GetStrictLong("inputTokens"),
-                    OutputTokens = model.GetStrictLong("outputTokens"),
-                    CacheReadInputTokens = model.GetStrictLong("cacheReadInputTokens"),
-                    CacheCreationInputTokens = model.GetStrictLong("cacheCreationInputTokens"),
-                    WebSearchRequests = model.GetStrictLong("webSearchRequests"),
-                    CostUsd = model.GetStrictDouble("costUSD"),
-                    ContextWindow = model.GetStrictLong("contextWindow"),
-                    MaxOutputTokens = model.GetStrictLong("maxOutputTokens"),
-                };
-            }
-        }
+        var modelUsage = ReadModels(root.GetObject("modelUsage"));
 
         // result.usage covers the root agent only; modelUsage and the cost
         // also cover subagents. The full-run total comes from modelUsage when
@@ -297,6 +380,7 @@ internal sealed class ClaudeDecoder : IEventDecoder
 
         return new Usage
         {
+            ReasoningOutputTokens = wire?.GetObject("output_tokens_details")?.GetLong("thinking_tokens") ?? 0,
             InputTokens = inputTokens,
             CachedInputTokens = cacheRead,
             CacheCreationInputTokens = cacheCreation,
@@ -305,6 +389,47 @@ internal sealed class ClaudeDecoder : IEventDecoder
             TotalCostUsd = root.GetStrictDouble("total_cost_usd"),
             ModelUsage = modelUsage,
         };
+    }
+
+    private static Dictionary<string, ModelUsage> ReadModels(JsonElement? container)
+    {
+        var modelUsage = new Dictionary<string, ModelUsage>();
+        if (container is { } models)
+        {
+            foreach (var entry in models.EnumerateObject())
+            {
+                var model = entry.Value;
+                modelUsage[entry.Name] = new ModelUsage
+                {
+                    ReasoningOutputTokens = model.GetStrictLong("thinkingTokens"),
+                    InputTokens = model.GetStrictLong("inputTokens"),
+                    OutputTokens = model.GetStrictLong("outputTokens"),
+                    CacheReadInputTokens = model.GetStrictLong("cacheReadInputTokens"),
+                    CacheCreationInputTokens = model.GetStrictLong("cacheCreationInputTokens"),
+                    WebSearchRequests = model.GetStrictLong("webSearchRequests"),
+                    CostUsd = model.GetStrictDouble("costUSD"),
+                    ContextWindow = model.GetStrictLong("contextWindow"),
+                    MaxOutputTokens = model.GetStrictLong("maxOutputTokens"),
+                };
+            }
+        }
+
+        return modelUsage;
+    }
+
+    private static Usage ModelTotals(IReadOnlyDictionary<string, ModelUsage> models)
+    {
+        var totals = new Usage
+        {
+            ModelUsage = models,
+            InputTokens = models.Values.Sum(m => m.InputTokens),
+            OutputTokens = models.Values.Sum(m => m.OutputTokens),
+            CachedInputTokens = models.Values.Sum(m => m.CacheReadInputTokens),
+            CacheCreationInputTokens = models.Values.Sum(m => m.CacheCreationInputTokens),
+            ReasoningOutputTokens = models.Values.Sum(m => m.ReasoningOutputTokens),
+            TotalCostUsd = models.Values.Sum(m => m.CostUsd)
+        };
+        return totals with { TotalTokens = totals.InputTokens + totals.OutputTokens + totals.CachedInputTokens + totals.CacheCreationInputTokens };
     }
 
     private Item ToolItem(JsonElement block)

@@ -442,3 +442,126 @@ func TestLiveClaudeRunNormalizesBashExitAndUsage(t *testing.T) {
 	}
 	assert.True(t, found, "expected a completed Bash item")
 }
+
+func TestMessagesContractFixtures(t *testing.T) {
+	for _, agent := range []Agent{AgentClaude, AgentGrok} {
+		t.Run(string(agent), func(t *testing.T) {
+			path, err := filepath.Abs(filepath.Join("crates/codexcw/tests/fixtures/streams", string(agent)+".jsonl"))
+			require.NoError(t, err)
+			fake := writeFakeCodex(t, `cat "$STREAM_FIXTURE"`)
+			result, err := New(WithAgent(agent), WithExecutable(fake), WithEnv("STREAM_FIXTURE="+path)).Run(context.Background(), Request{Prompt: "x", ResumeID: "session"})
+			require.NoError(t, err)
+			assert.JSONEq(t, `{"ok":true}`, string(result.StructuredOutput))
+			var texts []string
+			for _, ev := range result.Events {
+				if ev.Delta != nil {
+					texts = append(texts, ev.Delta.Text)
+				}
+			}
+			assert.Contains(t, texts, "fin")
+			require.NotNil(t, result.InvocationUsage)
+			if agent == AgentClaude {
+				assert.Equal(t, "finished", result.FinalMessage)
+				require.NotNil(t, result.SessionUsage)
+				assert.EqualValues(t, 84, result.SessionUsage.TotalTokens)
+				assert.EqualValues(t, 24, result.InvocationUsage.TotalTokens)
+				assert.EqualValues(t, 3, result.Usage.ReasoningOutputTokens)
+				assert.EqualValues(t, 4, result.InvocationUsage.ModelUsage["model"].ReasoningOutputTokens)
+				var child, task bool
+				for _, ev := range result.Events {
+					child = child || ev.ParentToolUseID == "call"
+					if ev.Task != nil && ev.Task.Status == "completed" {
+						task = true
+						assert.Equal(t, "Sample checked", ev.Task.Summary)
+						require.Equal(t, &TaskUsage{DurationMS: 120, ToolUses: 2, TotalTokens: 17}, ev.Task.Usage)
+					}
+				}
+				assert.True(t, child)
+				assert.True(t, task)
+			} else {
+				assert.Equal(t, "done", result.FinalMessage)
+				assert.Nil(t, result.SessionUsage)
+				var command *Item
+				for _, ev := range result.Events {
+					if ev.ItemCompleted != nil && ev.ItemCompleted.Item.Type == ItemCommandExecution {
+						command = &ev.ItemCompleted.Item
+					}
+				}
+				require.NotNil(t, command)
+				assert.Equal(t, "failed", command.Status)
+				require.NotNil(t, command.ExitCode)
+				assert.Equal(t, 7, *command.ExitCode)
+				assert.Equal(t, "ok", command.AggregatedOutput)
+			}
+		})
+	}
+}
+
+func TestScopedUsageAvailability(t *testing.T) {
+	for _, agent := range []Agent{AgentCodex, AgentGrok} {
+		t.Run(string(agent), func(t *testing.T) {
+			terminal := `{"type":"turn.completed"`
+			if agent == AgentGrok {
+				terminal = `{"type":"result","subtype":"success"`
+			}
+			fake := writeFakeCodex(t, "cat >/dev/null\n"+"printf '%s\\n' '"+terminal+"}' '"+terminal+",\"usage\":{\"output_tokens\":0}}' '"+terminal+"}'")
+			result, err := New(WithAgent(agent), WithExecutable(fake)).Run(context.Background(), Request{Prompt: "x"})
+			require.NoError(t, err)
+			require.Len(t, result.Events, 3)
+			assert.Nil(t, result.Events[0].InvocationUsage)
+			require.NotNil(t, result.Events[1].InvocationUsage)
+			assert.EqualValues(t, 0, result.Events[1].InvocationUsage.TotalTokens)
+			assert.Nil(t, result.Events[2].InvocationUsage)
+			require.NotNil(t, result.InvocationUsage)
+		})
+	}
+}
+
+func TestClaudeResultTextHistoryByParent(t *testing.T) {
+	decoder := newClaudeEventDecoder()
+	for _, tt := range []struct {
+		line      string
+		wantItems int
+	}{
+		{`{"type":"assistant","message":{"content":[{"type":"text","text":"older"}]}}`, 1},
+		{`{"type":"assistant","message":{"content":[{"type":"text","text":"latest"}]}}`, 1},
+		{`{"type":"result","result":"older"}`, 0},
+		{`{"type":"result","result":"new"}`, 1},
+		{`{"type":"result","result":"new"}`, 0},
+		{`{"type":"result","result":"new","parent_tool_use_id":"child"}`, 1},
+		{`{"type":"result","result":"new","parent_tool_use_id":"child"}`, 0},
+		{`{"type":"assistant","message":{"content":[{"type":"text","text":"child only"}]},"parent_tool_use_id":"child"}`, 1},
+		{`{"type":"result","result":"child only"}`, 1},
+	} {
+		events, err := decoder.decode([]byte(tt.line), "run", "", time.Now())
+		require.NoError(t, err)
+		count := 0
+		for _, event := range events {
+			if event.ItemCompleted != nil {
+				count++
+			}
+		}
+		assert.Equal(t, tt.wantItems, count, tt.line)
+	}
+}
+
+func TestClaudeResultFailureReasons(t *testing.T) {
+	decoder := newClaudeEventDecoder()
+	for _, tt := range []struct {
+		line   string
+		failed bool
+		reason string
+	}{
+		{`{"type":"result","is_error":false,"subtype":"success","terminal_reason":"completed"}`, false, ""},
+		{`{"type":"result","is_error":true,"subtype":"success"}`, true, ""},
+		{`{"type":"result","is_error":true,"subtype":"error_max_turns","terminal_reason":"","startup_failure_reason":""}`, true, "error_max_turns"},
+		{`{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"","terminal_reason":"max_turns"}`, true, "max_turns"},
+		{`{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"resume_target_not_found","terminal_reason":"other"}`, true, "resume_target_not_found"},
+	} {
+		events, err := decoder.decode([]byte(tt.line), "run", "", time.Now())
+		require.NoError(t, err)
+		require.Len(t, events, 1)
+		assert.Equal(t, tt.failed, events[0].TurnFailed != nil, tt.line)
+		assert.Equal(t, tt.reason, events[0].FailureReason, tt.line)
+	}
+}

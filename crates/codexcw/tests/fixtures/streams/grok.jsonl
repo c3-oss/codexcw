@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","session_id":"session"}
+{"type":"assistant","message":{"content":[{"type":"tool_use","id":"shell","name":"run_terminal_command","input":{"command":"exit 7"}}]}}
+{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"shell","is_error":false,"content":"{\"type\":\"Bash\",\"exit_code\":7,\"output\":[111,107]}"}]}}
+{"type":"stream_event","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"fin"}}}
+{"type":"assistant","message":{"content":[{"type":"text","text":"done"}]}}
+{"type":"result","subtype":"success","is_error":false,"result":"done","structured_output":{"ok":true},"usage":{"input_tokens":10,"output_tokens":2}}

@@ -9,6 +9,49 @@ public sealed class CodexDecoderTests
         return events[0];
     }
 
+    [UnixOnlyFact]
+    public async Task MalformedCodexArraysReportTheOffendingStreamLine()
+    {
+        using var dir = new FakeAgentDir();
+        foreach (var item in new[]
+        {
+            """{"type":"todo_list","items":{}}""",
+            """{"type":"web_search","results":false}""",
+            """{"type":"mcp_tool_call","result":{"content":"bad"}}""",
+        })
+        {
+            var line = $$"""{"type":"item.completed","item":{{item}}}""";
+            var fake = dir.WriteFakeCodex($$"""
+                cat >/dev/null
+                printf '%s\n' '{"type":"thread.started","thread_id":"test"}' '{{line}}'
+                """);
+            var error = await Assert.ThrowsAsync<DecodeException>(() =>
+                dir.NewRunner(fake).RunAsync(new Request { Prompt = "decode" }));
+            Assert.Equal(2, error.Line);
+            Assert.Equal(line, error.Raw);
+            Assert.Contains("expected array", error.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void DecodesCodexStreamProjections()
+    {
+        var events = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "fixtures", "codex.jsonl"))
+            .Select(line => DecodeOne(line)).ToList();
+        Assert.True(Assert.Single(events[3].ItemUpdated!.Item.Todos!).Completed);
+        Assert.Null(events[4].ItemStarted!.Item.WebSearch!.Results);
+        var results = events[5].ItemCompleted!.Item.WebSearch!.Results!;
+        Assert.Equal("Example", results[0].Title);
+        Assert.Equal("unavailable", results[1].Raw.GetProperty("reason").GetString());
+        Assert.Empty(events[6].ItemCompleted!.Item.WebSearch!.Results!);
+        var mcp = events[7].ItemCompleted!.Item.Mcp!;
+        Assert.Equal("GOLD", mcp.Result!.StructuredContent!.Value.GetProperty("color").GetString());
+        Assert.Equal("approval required", events[8].ItemCompleted!.Item.Mcp!.Error);
+        Assert.Equal("final_answer", events[10].ItemCompleted!.Item.Phase);
+        Assert.Equal(3, events[12].TurnCompleted!.Usage.CacheCreationInputTokens);
+        Assert.Equal(25, events[12].TurnCompleted!.Usage.TotalTokens);
+    }
+
     [Fact]
     public void DecodesThreadStarted()
     {

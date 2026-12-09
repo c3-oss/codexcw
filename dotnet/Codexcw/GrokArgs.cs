@@ -52,6 +52,10 @@ internal static class GrokArgs
             args.Add("--cwd");
             args.Add(request.Dir);
         }
+        if (request.IncludePartialMessages)
+        {
+            args.Add("--include-partial-messages");
+        }
         if (!string.IsNullOrEmpty(request.Model))
         {
             args.Add("--model");
@@ -154,6 +158,7 @@ internal static class GrokArgs
             (request.RequireGitRepo, "require git repo"),
             (!string.IsNullOrEmpty(request.OutputLastMessagePath), "output last message path"),
             (request.DangerouslyBypassHooks, "dangerously bypass hooks"),
+            (!string.IsNullOrEmpty(request.ForkId), "fork id"),
             (request.ResumeAll, "resume all"),
         };
         foreach (var (set, name) in unsupported)

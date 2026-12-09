@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"strings"
@@ -174,6 +175,12 @@ func WithHandler(handler Handler) RunOption {
 
 // Result summarizes a completed agent invocation.
 type Result struct {
+	// StructuredOutput holds the structured result reported by the agent.
+	StructuredOutput json.RawMessage
+	// InvocationUsage reports usage attributable to this invocation when available.
+	InvocationUsage *Usage
+	// SessionUsage reports cumulative session usage when reported.
+	SessionUsage *Usage
 	// RunID is the wrapper-assigned run id.
 	RunID string
 
@@ -183,7 +190,7 @@ type Result struct {
 	// FinalMessage is the last completed agent_message text.
 	FinalMessage string
 
-	// Usage is the last turn.completed usage payload.
+	// Usage contains legacy counters from the last terminal turn event.
 	Usage Usage
 
 	// Events contains every decoded event retained by Wait.
@@ -315,7 +322,7 @@ func (r *Runner) Start(ctx context.Context, req Request, opts ...RunOption) (*Se
 		return nil, err
 	}
 
-	go r.collect(runCtx, session, cmd, stdout, stderrTail, cleanup, cfg.handler)
+	go r.collect(runCtx, session, cmd, stdout, stderrTail, cleanup, cfg.handler, req.ResumeID != "" || req.ResumeLast || req.ForkID != "")
 
 	return session, nil
 }
@@ -365,15 +372,19 @@ func (r *Runner) collect(
 	stderrTail *tailBuffer,
 	cleanup func(),
 	handler Handler,
+	resumed bool,
 ) {
 	startedAt := r.now()
 	var (
-		events       []Event
-		lastEvent    *Event
-		finalMessage string
-		usage        Usage
-		threadID     string
-		runErr       error
+		events                        []Event
+		lastEvent                     *Event
+		invocationUsage, sessionUsage *Usage
+		structuredOutput              json.RawMessage
+		finalMessage                  string
+		hasFinalAnswer                bool
+		usage                         Usage
+		threadID                      string
+		runErr                        error
 	)
 
 	scanner := bufio.NewScanner(stdout)
@@ -403,14 +414,35 @@ scan:
 			if event.ThreadID == "" {
 				event.ThreadID = threadID
 			}
-			if event.ItemCompleted != nil && event.ItemCompleted.Item.Type == ItemAgentMessage {
-				finalMessage = event.ItemCompleted.Item.Text
+			if event.ItemCompleted != nil && event.ItemCompleted.Item.Type == ItemAgentMessage && event.ParentToolUseID == "" {
+				item := event.ItemCompleted.Item
+				if item.Phase == "final_answer" || !hasFinalAnswer {
+					finalMessage = item.Text
+					hasFinalAnswer = item.Phase == "final_answer"
+				}
 			}
 			if event.TurnCompleted != nil {
 				usage = event.TurnCompleted.Usage
 			}
 			if event.TurnFailed != nil {
 				usage = event.TurnFailed.Usage
+			}
+
+			if event.TurnCompleted != nil || event.TurnFailed != nil {
+				if event.InvocationUsage == nil && !resumed && event.SessionUsage != nil {
+					snapshot := *event.SessionUsage
+					snapshot.ModelUsage = maps.Clone(snapshot.ModelUsage)
+					event.InvocationUsage = &snapshot
+				}
+				if event.InvocationUsage != nil {
+					invocationUsage = event.InvocationUsage
+				}
+				if event.SessionUsage != nil {
+					sessionUsage = event.SessionUsage
+				}
+				if event.StructuredOutput != nil {
+					structuredOutput = event.StructuredOutput
+				}
 			}
 
 			eventCopy := event
@@ -449,8 +481,9 @@ scan:
 
 	finishedAt := r.now()
 	result := &Result{
-		RunID:        session.ID,
-		ThreadID:     threadID,
+		RunID:           session.ID,
+		ThreadID:        threadID,
+		InvocationUsage: invocationUsage, SessionUsage: sessionUsage, StructuredOutput: structuredOutput,
 		FinalMessage: finalMessage,
 		Usage:        usage,
 		Events:       events,
@@ -555,6 +588,8 @@ func (r *Runner) prepare(req Request) (_ []string, _ io.Reader, cleanup func(), 
 	args := []string{"exec"}
 	if req.ResumeID != "" || req.ResumeLast {
 		args = append(args, "resume")
+	} else if req.ForkID != "" {
+		args = append(args, "fork")
 	}
 
 	args = r.appendCommonArgs(args, req, schemaPath)
@@ -568,6 +603,8 @@ func (r *Runner) prepare(req Request) (_ []string, _ io.Reader, cleanup func(), 
 
 	if req.ResumeID != "" {
 		args = append(args, req.ResumeID)
+	} else if req.ForkID != "" {
+		args = append(args, req.ForkID)
 	}
 	args = append(args, "-")
 
@@ -588,12 +625,18 @@ func validateRequest(req Request) error {
 	if req.ResumeID != "" && req.ResumeLast {
 		return fmt.Errorf("%w: resume id and resume last are mutually exclusive", ErrInvalidRequest)
 	}
+	if req.IncludePartialMessages {
+		return fmt.Errorf("%w: partial messages are not supported by codex", ErrInvalidRequest)
+	}
+	if req.ForkID != "" && (resume || req.ResumeAll) {
+		return fmt.Errorf("%w: fork and resume are mutually exclusive", ErrInvalidRequest)
+	}
 	if req.ResumeAll && !resume {
 		return fmt.Errorf("%w: resume all requires resume id or resume last", ErrInvalidRequest)
 	}
-	if resume {
+	if resume || req.ForkID != "" {
 		if req.Dir != "" || len(req.AddDirs) > 0 || req.Profile != "" {
-			return fmt.Errorf("%w: dir, add dirs, and profile are not supported by codex exec resume", ErrInvalidRequest)
+			return fmt.Errorf("%w: dir, add dirs, and profile are not supported by codex exec resume or fork", ErrInvalidRequest)
 		}
 	}
 	switch req.CyberAccessProgram {
@@ -605,10 +648,10 @@ func validateRequest(req Request) error {
 }
 
 func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string) []string {
-	resume := req.ResumeID != "" || req.ResumeLast
+	continuation := req.ResumeID != "" || req.ResumeLast || req.ForkID != ""
 
 	args = append(args, "--json")
-	if !resume {
+	if !continuation {
 		args = append(args, "--color", "never")
 	}
 	if req.StrictConfig {
@@ -620,7 +663,7 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 	if req.Effort != "" {
 		args = append(args, "-c", "model_reasoning_effort="+tomlString(req.Effort))
 	}
-	if req.Profile != "" && !resume {
+	if req.Profile != "" && !continuation {
 		args = append(args, "-p", req.Profile)
 	}
 	for _, feature := range req.Enable {
@@ -654,7 +697,7 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 		if sandbox == "" {
 			sandbox = r.defaultSandbox
 		}
-		if resume {
+		if continuation {
 			args = append(args, "-c", fmt.Sprintf("sandbox_mode=%q", string(sandbox)))
 		} else {
 			args = append(args, "--sandbox", string(sandbox))
@@ -668,7 +711,7 @@ func (r *Runner) appendCommonArgs(args []string, req Request, schemaPath string)
 	if req.DangerouslyBypassHooks {
 		args = append(args, "--dangerously-bypass-hook-trust")
 	}
-	if !resume {
+	if !continuation {
 		if req.Dir != "" {
 			args = append(args, "-C", req.Dir)
 		}

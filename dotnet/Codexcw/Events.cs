@@ -26,6 +26,9 @@ public enum EventKind
 
     /// <summary>An event type this library does not model; <see cref="Event.Type"/> keeps the wire string.</summary>
     Other,
+
+    /// <summary>An existing item was updated.</summary>
+    ItemUpdated,
 }
 
 /// <summary>The normalized item kind inside item.started and item.completed.</summary>
@@ -63,11 +66,38 @@ public enum ItemKind
 
     /// <summary>An item type this library does not model; <see cref="Item.Type"/> keeps the wire string.</summary>
     Other,
+
+    /// <summary>A Codex plan snapshot.</summary>
+    TodoList,
 }
 
 /// <summary>One decoded or normalized agent JSONL event.</summary>
 public sealed record Event
 {
+    /// <summary>Structured result reported by the agent.</summary>
+    public System.Text.Json.JsonElement? StructuredOutput { get; init; }
+
+    /// <summary>Usage attributable to this invocation when available.</summary>
+    public Usage? InvocationUsage { get; init; }
+
+    /// <summary>Cumulative session usage when reported.</summary>
+    public Usage? SessionUsage { get; init; }
+
+    /// <summary>Parent tool call for a nested message.</summary>
+    public string ParentToolUseId { get; init; } = "";
+
+    /// <summary>Native result index when present.</summary>
+    public int? ResultIndex { get; init; }
+
+    /// <summary>Machine-readable reason for termination.</summary>
+    public string FailureReason { get; init; } = "";
+
+    /// <summary>Partial Messages stream payload.</summary>
+    public StreamDelta? Delta { get; init; }
+
+    /// <summary>Task lifecycle update.</summary>
+    public TaskUpdate? Task { get; init; }
+
     /// <summary>The normalized top-level event kind.</summary>
     public required EventKind Kind { get; init; }
 
@@ -100,6 +130,9 @@ public sealed record Event
 
     /// <summary>Set for <see cref="EventKind.ItemStarted"/>.</summary>
     public ItemPayload? ItemStarted { get; init; }
+
+    /// <summary>Set for <see cref="EventKind.ItemUpdated"/>.</summary>
+    public ItemPayload? ItemUpdated { get; init; }
 
     /// <summary>Set for <see cref="EventKind.ItemCompleted"/>.</summary>
     public ItemPayload? ItemCompleted { get; init; }
@@ -156,6 +189,18 @@ public sealed record Item
     /// <summary>The original nested item payload.</summary>
     public string Raw { get; init; } = "";
 
+    /// <summary>Model-reported agent-message phase.</summary>
+    public string? Phase { get; init; }
+
+    /// <summary>Action and available results for a web search.</summary>
+    public WebSearch? WebSearch { get; init; }
+
+    /// <summary>MCP invocation, result or tool error.</summary>
+    public McpCall? Mcp { get; init; }
+
+    /// <summary>Current Codex plan snapshot.</summary>
+    public IReadOnlyList<TodoStep>? Todos { get; init; }
+
     /// <summary>Assistant text for agent_message items.</summary>
     public string Text { get; init; } = "";
 
@@ -198,7 +243,7 @@ public sealed record Usage
     /// <summary>The number of cached input tokens.</summary>
     public long CachedInputTokens { get; init; }
 
-    /// <summary>The number of tokens written to Claude's cache.</summary>
+    /// <summary>The number of tokens written to the agent's prompt cache.</summary>
     public long CacheCreationInputTokens { get; init; }
 
     /// <summary>The number of output tokens produced.</summary>
@@ -208,13 +253,13 @@ public sealed record Usage
     public long ReasoningOutputTokens { get; init; }
 
     /// <summary>
-    /// The total token count for the full run, subagents included. When the
+    /// The total token count for this usage snapshot, subagents included. When the
     /// agent omits an explicit total it is derived: input plus output tokens
     /// for Codex, and the per-model sums when Claude or Grok reports model usage.
     /// </summary>
     public long TotalTokens { get; init; }
 
-    /// <summary>The total agent-reported run cost in US dollars.</summary>
+    /// <summary>The agent-reported cost of this snapshot in US dollars.</summary>
     public double TotalCostUsd { get; init; }
 
     /// <summary>Agent-reported usage grouped by model identifier.</summary>
@@ -225,6 +270,9 @@ public sealed record Usage
 /// <summary>Usage and cost information for one model.</summary>
 public sealed record ModelUsage
 {
+    /// <summary>The number of reported thinking tokens within output tokens.</summary>
+    public long ReasoningOutputTokens { get; init; }
+
     /// <summary>The number of input tokens consumed.</summary>
     public long InputTokens { get; init; }
 
@@ -256,6 +304,7 @@ internal static class EventTypes
     public const string TurnStarted = "turn.started";
     public const string TurnCompleted = "turn.completed";
     public const string TurnFailed = "turn.failed";
+    public const string ItemUpdated = "item.updated";
     public const string ItemStarted = "item.started";
     public const string ItemCompleted = "item.completed";
     public const string Error = "error";
@@ -266,6 +315,7 @@ internal static class EventTypes
         TurnStarted => EventKind.TurnStarted,
         TurnCompleted => EventKind.TurnCompleted,
         TurnFailed => EventKind.TurnFailed,
+        ItemUpdated => EventKind.ItemUpdated,
         ItemStarted => EventKind.ItemStarted,
         ItemCompleted => EventKind.ItemCompleted,
         Error => EventKind.Error,
@@ -281,6 +331,7 @@ internal static class ItemTypes
     public const string FileChange = "file_change";
     public const string McpToolCall = "mcp_tool_call";
     public const string WebSearch = "web_search";
+    public const string TodoList = "todo_list";
     public const string PlanUpdate = "plan_update";
     public const string ToolCall = "tool_call";
     public const string CollabToolCall = "collab_tool_call";
@@ -294,6 +345,7 @@ internal static class ItemTypes
         FileChange => ItemKind.FileChange,
         McpToolCall => ItemKind.McpToolCall,
         WebSearch => ItemKind.WebSearch,
+        TodoList => ItemKind.TodoList,
         PlanUpdate => ItemKind.PlanUpdate,
         ToolCall => ItemKind.ToolCall,
         CollabToolCall => ItemKind.CollabToolCall,
@@ -309,10 +361,65 @@ internal static class ItemTypes
         ItemKind.FileChange => FileChange,
         ItemKind.McpToolCall => McpToolCall,
         ItemKind.WebSearch => WebSearch,
+        ItemKind.TodoList => TodoList,
         ItemKind.PlanUpdate => PlanUpdate,
         ItemKind.ToolCall => ToolCall,
         ItemKind.CollabToolCall => CollabToolCall,
         ItemKind.Error => Error,
         _ => "",
     };
+}
+
+/// <summary>A partial Messages stream event.</summary>
+public sealed record StreamDelta
+{
+    /// <summary>Native event or delta kind.</summary>
+    public string Kind { get; init; } = "";
+
+    /// <summary>Incremental text, thinking, or JSON argument fragment.</summary>
+    public string Text { get; init; } = "";
+
+    /// <summary>Content block index when supplied.</summary>
+    public int? Index { get; init; }
+}
+
+/// <summary>A task lifecycle event.</summary>
+public sealed record TaskUpdate
+{
+    /// <summary>The task description supplied at startup.</summary>
+    public string Description { get; init; } = "";
+
+    /// <summary>The task completion summary.</summary>
+    public string Summary { get; init; } = "";
+
+    /// <summary>Counters for this task when reported.</summary>
+    public TaskUsage? Usage { get; init; }
+
+    /// <summary>Native event or delta kind.</summary>
+    public string Kind { get; init; } = "";
+
+    /// <summary>Task identifier.</summary>
+    public string Id { get; init; } = "";
+
+    /// <summary>Identifier of the task run.</summary>
+    public string RunId { get; init; } = "";
+
+    /// <summary>Tool call associated with this task.</summary>
+    public string ToolUseId { get; init; } = "";
+
+    /// <summary>Native task status.</summary>
+    public string Status { get; init; } = "";
+}
+
+/// <summary>Native counters scoped to a single agent task.</summary>
+public sealed record TaskUsage
+{
+    /// <summary>Task duration in milliseconds.</summary>
+    public long DurationMs { get; init; }
+
+    /// <summary>The number of tool uses attributed to the task.</summary>
+    public long ToolUses { get; init; }
+
+    /// <summary>The number of tokens attributed to the task.</summary>
+    public long TotalTokens { get; init; }
 }

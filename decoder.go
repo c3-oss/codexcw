@@ -7,18 +7,22 @@ import (
 )
 
 type wireEvent struct {
-	Type     EventType       `json:"type"`
-	ThreadID string          `json:"thread_id"`
-	Usage    Usage           `json:"usage"`
-	Item     json.RawMessage `json:"item"`
-	Error    json.RawMessage `json:"error"`
-	Message  string          `json:"message"`
+	Type     EventType `json:"type"`
+	ThreadID string    `json:"thread_id"`
+	Usage    *struct {
+		Usage
+		CacheWrite *int64 `json:"cache_write_input_tokens"`
+	} `json:"usage"`
+	Item    json.RawMessage `json:"item"`
+	Error   json.RawMessage `json:"error"`
+	Message string          `json:"message"`
 }
 
 type wireItem struct {
 	ID                string       `json:"id"`
 	Type              ItemType     `json:"type"`
 	Status            string       `json:"status"`
+	Phase             string       `json:"phase"`
 	Text              string       `json:"text"`
 	Message           string       `json:"message"`
 	Command           string       `json:"command"`
@@ -49,6 +53,15 @@ func decodeEvent(line []byte, runID string, threadID string, now time.Time) (Eve
 		Raw:        raw,
 	}
 
+	var usage Usage
+	if wire.Usage != nil && (wire.Type == EventTurnCompleted || wire.Type == EventTurnFailed) {
+		usage = wire.Usage.Usage
+		if wire.Usage.CacheWrite != nil {
+			usage.CacheCreationInputTokens = *wire.Usage.CacheWrite
+		}
+		usage = normalizeCodexUsage(usage)
+		event.SessionUsage = &usage
+	}
 	switch wire.Type {
 	case EventThreadStarted:
 		event.ThreadID = wire.ThreadID
@@ -56,11 +69,11 @@ func decodeEvent(line []byte, runID string, threadID string, now time.Time) (Eve
 	case EventTurnStarted:
 		event.TurnStarted = &TurnStartedEvent{}
 	case EventTurnCompleted:
-		event.TurnCompleted = &TurnCompletedEvent{Usage: normalizeCodexUsage(wire.Usage)}
+		event.TurnCompleted = &TurnCompletedEvent{Usage: usage}
 	case EventTurnFailed:
 		event.TurnFailed = &TurnFailedEvent{
 			Error: decodeEventError(wire.Error),
-			Usage: normalizeCodexUsage(wire.Usage),
+			Usage: usage,
 		}
 	case EventItemStarted:
 		item, err := decodeItem(wire.Item)
@@ -68,6 +81,12 @@ func decodeEvent(line []byte, runID string, threadID string, now time.Time) (Eve
 			return Event{}, err
 		}
 		event.ItemStarted = &ItemEvent{Item: item}
+	case EventItemUpdated:
+		item, err := decodeItem(wire.Item)
+		if err != nil {
+			return Event{}, err
+		}
+		event.ItemUpdated = &ItemEvent{Item: item}
 	case EventItemCompleted:
 		item, err := decodeItem(wire.Item)
 		if err != nil {
@@ -92,7 +111,8 @@ func decodeItem(raw json.RawMessage) (Item, error) {
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		return Item{}, err
 	}
-	return Item{
+	item := Item{
+		Phase:             wire.Phase,
 		ID:                wire.ID,
 		Type:              wire.Type,
 		Status:            wire.Status,
@@ -106,7 +126,43 @@ func decodeItem(raw json.RawMessage) (Item, error) {
 		Tool:              wire.Tool,
 		SenderThreadID:    wire.SenderThreadID,
 		ReceiverThreadIDs: wire.ReceiverThreadIDs,
-	}, nil
+	}
+	var err error
+	switch item.Type {
+	case ItemWebSearch:
+		err = json.Unmarshal(raw, &item.WebSearch)
+	case ItemMCPToolCall:
+		var call struct {
+			MCPCall
+			Error *ErrorPayload `json:"error"`
+		}
+		err = json.Unmarshal(raw, &call)
+		if call.Error != nil {
+			call.MCPCall.Error = call.Error.Message
+		}
+		call.Arguments = optionalJSON(call.Arguments)
+		if call.Result != nil {
+			call.Result.StructuredContent = optionalJSON(call.Result.StructuredContent)
+			call.Result.Meta = optionalJSON(call.Result.Meta)
+		}
+		item.MCP = &call.MCPCall
+	case ItemTodoList:
+		var list struct {
+			Items []TodoStep `json:"items"`
+		}
+		err = json.Unmarshal(raw, &list)
+		item.Todos = list.Items
+	}
+	return item, err
+}
+
+// RawMessage keeps a literal JSON null as four bytes. Optional projections
+// treat it as absent while Item.Raw preserves the full wire representation.
+func optionalJSON(value json.RawMessage) json.RawMessage {
+	if string(value) == "null" {
+		return nil
+	}
+	return value
 }
 
 // normalizeCodexUsage derives the total when Codex omits total_tokens.

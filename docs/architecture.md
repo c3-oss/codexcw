@@ -45,6 +45,36 @@ implements all of it for the Rust crate and the FFI bindings:
 The core depends on no FFI crate, so `cargo publish -p codexcw` ships a clean
 library and the public API never leaks `napi`/`pyo3` types.
 
+## Reading stream results
+
+`usage` contains the token counters from the terminal event. For accounting,
+use the latest `invocation_usage` snapshot for a single call or the latest
+`session_usage` snapshot for the cumulative total. Both fields are optional.
+
+| Agent | Available usage snapshots |
+| --- | --- |
+| Codex | `session_usage` counts tokens across the thread, including cache writes. A new thread also exposes this balance as `invocation_usage`. |
+| Claude | `invocation_usage` sums per-model deltas across distinct result indices. A new session can also use its session totals. `session_usage` includes subagents. Output tokens include thinking tokens. |
+| Grok | `invocation_usage` contains the counters from the terminal Messages result. |
+
+Claude and Grok accept `include_partial_messages`. A partial event carries a
+delta kind, block index and text or JSON fragment. Applications can render those
+fragments while a tool call is in progress. The completed message still arrives.
+Use the completed block for persistence. The raw event retains stream boundaries
+and provider-specific fields. Claude's parent tool-use ID and task updates link
+child messages to the tool that launched them. A Claude task notification may
+include its summary, duration, tool count and token count. A failed result can also carry a
+machine-readable failure reason before the first session event. When the CLI
+returns a structured result, the terminal event exposes its JSON value. The run
+report retains the most recent structured value across result frames.
+
+Codex emits checklist snapshots on `item.updated` and exposes web-search actions,
+optional results and MCP arguments, results and errors on items. A search
+result list is optional. An empty list represents a search with zero results.
+A failed shell or MCP item may belong to a successful turn. The report uses the
+latest root `final_answer` when present and falls back to the last completed
+root message. The event stream includes messages from every phase.
+
 ## Bindings
 
 Both bindings translate the core to their ecosystem and reuse the same

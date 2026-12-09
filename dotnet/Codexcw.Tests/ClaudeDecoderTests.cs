@@ -5,6 +5,100 @@ public sealed class ClaudeDecoderTests
     private static IReadOnlyList<Event> Decode(ClaudeDecoder decoder, string line, string threadId = "") =>
         decoder.Decode(line, "run-1", threadId, DateTimeOffset.Now);
 
+    [UnixOnlyFact]
+    public async Task MessagesContractFixtures()
+    {
+        using var dir = new FakeAgentDir();
+        var fake = dir.WriteFakeCodex("cat \"$STREAM_FIXTURE\"");
+        foreach (var agent in new[] { Agent.Claude, Agent.Grok })
+        {
+            var name = agent == Agent.Claude ? "claude" : "grok";
+            var fixture = Path.Combine(AppContext.BaseDirectory, "fixtures", name + ".jsonl");
+            var runner = new Runner(new RunnerOptions { Agent = agent, Executable = fake, Env = [$"STREAM_FIXTURE={fixture}"] });
+            var result = await runner.RunAsync(new Request { Prompt = "x" });
+            Assert.True(result.StructuredOutput!.Value.GetProperty("ok").GetBoolean());
+            Assert.Contains(result.Events, e => e.Delta?.Text == "fin");
+            if (agent == Agent.Claude)
+            {
+                Assert.Equal("finished", result.FinalMessage);
+                Assert.Equal(84, result.SessionUsage!.TotalTokens);
+                Assert.Equal(24, result.InvocationUsage!.TotalTokens);
+                Assert.Equal(3, result.Usage.ReasoningOutputTokens);
+                Assert.Contains(result.Events, e => e.ParentToolUseId == "call");
+                Assert.Contains(result.Events, e => e.Task?.Status == "completed");
+            }
+            else
+            {
+                Assert.Equal("done", result.FinalMessage);
+                Assert.Null(result.SessionUsage);
+                Assert.Contains(result.Events, e => e.ItemCompleted?.Item is
+                { Status: "failed", ExitCode: 7, AggregatedOutput: "ok" });
+            }
+        }
+    }
+
+    [UnixOnlyFact]
+    public async Task MalformedFailureReasonReportsSourceLine()
+    {
+        using var dir = new FakeAgentDir();
+        const string malformed = """{"type":"result","is_error":true,"startup_failure_reason":5}""";
+        var fake = dir.WriteFakeCodex($$"""
+            cat >/dev/null
+            cat <<'JSON'
+            {"type":"system","subtype":"init","session_id":"probe"}
+            {{malformed}}
+            JSON
+            """);
+        var error = await Assert.ThrowsAsync<DecodeException>(() =>
+            dir.NewRunner(fake, Agent.Claude).RunAsync(new Request { Prompt = "hi" }));
+        Assert.Equal(2, error.Line);
+        Assert.Equal(malformed, error.Raw);
+        Assert.IsType<FormatException>(error.InnerException);
+    }
+
+    [Fact]
+    public void ResultTextHistoryByParent()
+    {
+        var decoder = new ClaudeDecoder();
+        (string Line, int ExpectedItems)[] frames =
+        [
+            ("""{"type":"assistant","message":{"content":[{"type":"text","text":"older"}]}}""", 1),
+            ("""{"type":"assistant","message":{"content":[{"type":"text","text":"latest"}]}}""", 1),
+            ("""{"type":"result","result":"older"}""", 0),
+            ("""{"type":"result","result":"new"}""", 1),
+            ("""{"type":"result","result":"new"}""", 0),
+            ("""{"type":"result","result":"new","parent_tool_use_id":"child"}""", 1),
+            ("""{"type":"result","result":"new","parent_tool_use_id":"child"}""", 0),
+            ("""{"type":"assistant","message":{"content":[{"type":"text","text":"child only"}]},"parent_tool_use_id":"child"}""", 1),
+            ("""{"type":"result","result":"child only"}""", 1),
+        ];
+        foreach (var (line, expectedItems) in frames)
+        {
+            Assert.Equal(expectedItems, Decode(decoder, line).Count(e => e.ItemCompleted is not null));
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"type":"result","is_error":false,"subtype":"success","terminal_reason":"completed"}""", false, "")]
+    [InlineData("""{"type":"result","is_error":true,"subtype":"success"}""", true, "")]
+    [InlineData("""{"type":"result","is_error":true,"subtype":"error_max_turns","terminal_reason":"","startup_failure_reason":""}""", true, "error_max_turns")]
+    [InlineData("""{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"","terminal_reason":"max_turns"}""", true, "max_turns")]
+    [InlineData("""{"type":"result","is_error":true,"subtype":"error_during_execution","startup_failure_reason":"resume_target_not_found","terminal_reason":"other"}""", true, "resume_target_not_found")]
+    public void ResultFailureReasons(string line, bool failed, string reason)
+    {
+        var result = Assert.Single(Decode(new ClaudeDecoder(), line));
+        Assert.Equal(failed, result.TurnFailed is not null);
+        Assert.Equal(reason, result.FailureReason);
+    }
+
+    [Theory]
+    [InlineData("""{"type":"result","is_error":true,"startup_failure_reason":42}""")]
+    [InlineData("""{"type":"result","is_error":true,"terminal_reason":{}}""")]
+    public void InvalidReasonTypeRaisesFormatException(string line)
+    {
+        Assert.Throws<FormatException>(() => Decode(new ClaudeDecoder(), line));
+    }
+
     [Fact]
     public void InitEmitsThreadStartedAndTurnStarted()
     {

@@ -62,6 +62,9 @@ func (r *Runner) prepareClaude(req Request) (_ []string, _ io.Reader, cleanup fu
 	}
 
 	args := []string{"-p", "--output-format", "stream-json", "--verbose"}
+	if req.IncludePartialMessages {
+		args = append(args, "--include-partial-messages")
+	}
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
@@ -128,6 +131,7 @@ func validateClaudeRequest(req Request) error {
 		{req.RequireGitRepo, "require git repo"},
 		{req.OutputLastMessagePath != "", "output last message path"},
 		{req.DangerouslyBypassHooks, "dangerously bypass hooks"},
+		{req.ForkID != "", "fork id"},
 		{req.ResumeAll, "resume all"},
 	}
 	for _, field := range unsupported {
@@ -143,14 +147,24 @@ func validateClaudeRequest(req Request) error {
 type claudeEventDecoder struct {
 	agent          Agent
 	pending        map[string]Item
-	lastAgentText  string
+	deliveredText  map[claudeMessageText]bool
 	blockSequences map[string]uint64
+	invocation     Usage
+	seenResults    map[int]bool
+}
+
+// Result frames can replay a message from before the latest assistant block.
+type claudeMessageText struct {
+	parentToolUseID string
+	text            string
 }
 
 func newClaudeEventDecoder() *claudeEventDecoder {
 	return &claudeEventDecoder{
 		agent:          AgentClaude,
+		seenResults:    make(map[int]bool),
 		pending:        make(map[string]Item),
+		deliveredText:  make(map[claudeMessageText]bool),
 		blockSequences: make(map[string]uint64),
 	}
 }
@@ -159,11 +173,27 @@ func newGrokEventDecoder() *claudeEventDecoder {
 	return &claudeEventDecoder{
 		agent:          AgentGrok,
 		pending:        make(map[string]Item),
+		deliveredText:  make(map[claudeMessageText]bool),
 		blockSequences: make(map[string]uint64),
 	}
 }
 
 type claudeWireEvent struct {
+	Description          string                          `json:"description"`
+	Summary              string                          `json:"summary"`
+	ParentToolUseID      string                          `json:"parent_tool_use_id"`
+	ResultIndex          *int                            `json:"result_index"`
+	DeltaEvent           json.RawMessage                 `json:"event"`
+	TaskID               string                          `json:"task_id"`
+	RunID                string                          `json:"run_id"`
+	ToolUseID            string                          `json:"tool_use_id"`
+	Status               json.RawMessage                 `json:"status"`
+	TaskPatch            json.RawMessage                 `json:"patch"`
+	StructuredOutput     json.RawMessage                 `json:"structured_output"`
+	StartupFailureReason string                          `json:"startup_failure_reason"`
+	TerminalReason       string                          `json:"terminal_reason"`
+	ModelUsageDelta      map[string]claudeWireModelUsage `json:"model_usage_since_last_result"`
+
 	Type          string                          `json:"type"`
 	Subtype       string                          `json:"subtype"`
 	SessionID     string                          `json:"session_id"`
@@ -171,7 +201,7 @@ type claudeWireEvent struct {
 	IsError       bool                            `json:"is_error"`
 	Result        string                          `json:"result"`
 	Errors        []string                        `json:"errors"`
-	Usage         claudeWireUsage                 `json:"usage"`
+	Usage         *claudeWireUsage                `json:"usage"`
 	TotalCostUSD  float64                         `json:"total_cost_usd"`
 	ModelUsage    map[string]claudeWireModelUsage `json:"modelUsage"`
 	ToolUseResult json.RawMessage                 `json:"tool_use_result"`
@@ -195,6 +225,10 @@ type claudeWireBlock struct {
 }
 
 type claudeWireUsage struct {
+	TaskUsage
+	OutputDetails struct {
+		ThinkingTokens int64 `json:"thinking_tokens"`
+	} `json:"output_tokens_details"`
 	InputTokens              int64 `json:"input_tokens"`
 	CacheCreationInputTokens int64 `json:"cache_creation_input_tokens"`
 	CacheReadInputTokens     int64 `json:"cache_read_input_tokens"`
@@ -202,6 +236,7 @@ type claudeWireUsage struct {
 }
 
 type claudeWireModelUsage struct {
+	ReasoningOutputTokens    int64   `json:"thinkingTokens"`
 	InputTokens              int64   `json:"inputTokens"`
 	OutputTokens             int64   `json:"outputTokens"`
 	CacheReadInputTokens     int64   `json:"cacheReadInputTokens"`
@@ -223,13 +258,32 @@ func (d *claudeEventDecoder) decode(line []byte, runID, threadID string, now tim
 		return nil, fmt.Errorf("missing event type")
 	}
 
-	base := Event{RunID: runID, ThreadID: threadID, ReceivedAt: now, Raw: raw}
+	base := Event{RunID: runID, ThreadID: threadID, ReceivedAt: now, Raw: raw, ParentToolUseID: wire.ParentToolUseID}
 	if wire.SessionID != "" {
 		base.ThreadID = wire.SessionID
 	}
 
 	switch wire.Type {
+	case "stream_event":
+		base.Delta = claudeStreamDelta(wire.DeltaEvent)
+		return []Event{claudePassthrough(base, wire.Type)}, nil
 	case "system":
+		if strings.HasPrefix(wire.Subtype, "task_") {
+			var status string
+			_ = json.Unmarshal(wire.Status, &status)
+			if status == "" {
+				var patch struct{ Status string }
+				_ = json.Unmarshal(wire.TaskPatch, &patch)
+				status = patch.Status
+			}
+			base.Task = &TaskUpdate{
+				Kind: wire.Subtype, ID: wire.TaskID, RunID: wire.RunID, ToolUseID: wire.ToolUseID,
+				Status: status, Description: wire.Description, Summary: wire.Summary,
+			}
+			if wire.Usage != nil {
+				base.Task.Usage = &wire.Usage.TaskUsage
+			}
+		}
 		if wire.Subtype != "init" {
 			return []Event{claudePassthrough(base, wire.Type)}, nil
 		}
@@ -251,6 +305,37 @@ func (d *claudeEventDecoder) decode(line []byte, runID, threadID string, now tim
 	}
 }
 
+func claudeStreamDelta(raw json.RawMessage) *StreamDelta {
+	var stream struct {
+		Type  string
+		Index *int
+		Delta struct {
+			Type, Text, Thinking, Signature string
+			PartialJSON                     string `json:"partial_json"`
+		}
+	}
+	if json.Unmarshal(raw, &stream) == nil && stream.Type != "" {
+		delta := stream.Delta
+		var text string
+		switch delta.Type {
+		case "text_delta":
+			text = delta.Text
+		case "thinking_delta":
+			text = delta.Thinking
+		case "signature_delta":
+			text = delta.Signature
+		case "input_json_delta":
+			text = delta.PartialJSON
+		}
+		kind := stream.Type
+		if stream.Type == "content_block_delta" && delta.Type != "" {
+			kind = delta.Type
+		}
+		return &StreamDelta{Kind: kind, Text: text, Index: stream.Index}
+	}
+	return nil
+}
+
 func (d *claudeEventDecoder) decodeAssistant(base Event, wire *claudeWireEvent) ([]Event, error) {
 	var events []Event
 	for _, rawBlock := range claudeContentBlocks(wire.Message) {
@@ -260,7 +345,7 @@ func (d *claudeEventDecoder) decodeAssistant(base Event, wire *claudeWireEvent) 
 		}
 		switch block.Type {
 		case "text":
-			d.lastAgentText = block.Text
+			d.deliveredText[claudeMessageText{wire.ParentToolUseID, block.Text}] = true
 			events = append(events, claudeItemCompleted(base, Item{
 				ID:     d.claudeBlockID(wire.Message.ID),
 				Type:   ItemAgentMessage,
@@ -328,6 +413,9 @@ func (d *claudeEventDecoder) decodeUser(base Event, wire *claudeWireEvent) ([]Ev
 		}
 		if item.Type == ItemCommandExecution {
 			item.ExitCode = claudeCommandExitCode(block.Content, wire.ToolUseResult, d.agent)
+			if d.agent == AgentGrok && item.ExitCode != nil && *item.ExitCode != 0 {
+				item.Status = "failed"
+			}
 			if item.ExitCode == nil && !block.IsError {
 				exitCode := 0
 				item.ExitCode = &exitCode
@@ -353,7 +441,36 @@ func (d *claudeEventDecoder) decodeUser(base Event, wire *claudeWireEvent) ([]Ev
 
 func (d *claudeEventDecoder) decodeResult(base Event, wire *claudeWireEvent) []Event {
 	usage := claudeResultUsage(wire)
+	base.ResultIndex = wire.ResultIndex
+	base.StructuredOutput = optionalJSON(wire.StructuredOutput)
+	if d.agent == AgentGrok && (wire.Usage != nil || wire.ModelUsage != nil) {
+		base.InvocationUsage = &usage
+	}
+	if d.agent == AgentClaude {
+		if wire.ModelUsage != nil {
+			session := modelTotals(wire.ModelUsage, nil)
+			session.TotalCostUSD = wire.TotalCostUSD
+			base.SessionUsage = &session
+		}
+		if wire.ModelUsageDelta != nil {
+			if wire.ResultIndex == nil || !d.seenResults[*wire.ResultIndex] {
+				d.invocation = modelTotals(wire.ModelUsageDelta, d.invocation.ModelUsage)
+				if wire.ResultIndex != nil {
+					d.seenResults[*wire.ResultIndex] = true
+				}
+			}
+			snapshot := d.invocation
+			base.InvocationUsage = &snapshot
+		}
+	}
 	if wire.IsError {
+		base.FailureReason = wire.StartupFailureReason
+		if base.FailureReason == "" {
+			base.FailureReason = wire.TerminalReason
+		}
+		if base.FailureReason == "" && wire.Subtype != "success" {
+			base.FailureReason = wire.Subtype
+		}
 		message := wire.Result
 		if message == "" && len(wire.Errors) > 0 {
 			message = strings.Join(wire.Errors, "; ")
@@ -374,7 +491,9 @@ func (d *claudeEventDecoder) decodeResult(base Event, wire *claudeWireEvent) []E
 	}
 
 	var events []Event
-	if wire.Result != "" && wire.Result != d.lastAgentText {
+	key := claudeMessageText{wire.ParentToolUseID, wire.Result}
+	if wire.Result != "" && !d.deliveredText[key] {
+		d.deliveredText[key] = true
 		events = append(events, claudeItemCompleted(base, Item{
 			ID:     "result",
 			Type:   ItemAgentMessage,
@@ -395,13 +514,17 @@ func claudeResultUsage(wire *claudeWireEvent) Usage {
 		modelUsage[model] = ModelUsage(usage)
 	}
 
+	root := wire.Usage
+	if root == nil {
+		root = &claudeWireUsage{}
+	}
 	// result.usage covers the root agent only; modelUsage and the cost also
 	// cover subagents. The full-run total comes from modelUsage when the agent
 	// reports it.
-	totalTokens := wire.Usage.InputTokens +
-		wire.Usage.CacheCreationInputTokens +
-		wire.Usage.CacheReadInputTokens +
-		wire.Usage.OutputTokens
+	totalTokens := root.InputTokens +
+		root.CacheCreationInputTokens +
+		root.CacheReadInputTokens +
+		root.OutputTokens
 	if len(modelUsage) > 0 {
 		totalTokens = 0
 		for _, usage := range modelUsage {
@@ -413,14 +536,51 @@ func claudeResultUsage(wire *claudeWireEvent) Usage {
 	}
 
 	return Usage{
-		InputTokens:              wire.Usage.InputTokens,
-		CachedInputTokens:        wire.Usage.CacheReadInputTokens,
-		CacheCreationInputTokens: wire.Usage.CacheCreationInputTokens,
-		OutputTokens:             wire.Usage.OutputTokens,
+		ReasoningOutputTokens:    root.OutputDetails.ThinkingTokens,
+		InputTokens:              root.InputTokens,
+		CachedInputTokens:        root.CacheReadInputTokens,
+		CacheCreationInputTokens: root.CacheCreationInputTokens,
+		OutputTokens:             root.OutputTokens,
 		TotalTokens:              totalTokens,
 		TotalCostUSD:             wire.TotalCostUSD,
 		ModelUsage:               modelUsage,
 	}
+}
+
+// Each result delta is disjoint, even when consecutive session totals are identical.
+// Copy the previous map so an already-delivered event remains a stable snapshot.
+func modelTotals(delta map[string]claudeWireModelUsage, previous map[string]ModelUsage) Usage {
+	result := Usage{ModelUsage: make(map[string]ModelUsage, len(previous)+len(delta))}
+	for name, m := range previous {
+		result.ModelUsage[name] = m
+	}
+	for name, m := range delta {
+		v := result.ModelUsage[name]
+		v.InputTokens += m.InputTokens
+		v.OutputTokens += m.OutputTokens
+		v.ReasoningOutputTokens += m.ReasoningOutputTokens
+		v.CacheReadInputTokens += m.CacheReadInputTokens
+		v.CacheCreationInputTokens += m.CacheCreationInputTokens
+		v.WebSearchRequests += m.WebSearchRequests
+		v.CostUSD += m.CostUSD
+		if m.ContextWindow != 0 {
+			v.ContextWindow = m.ContextWindow
+		}
+		if m.MaxOutputTokens != 0 {
+			v.MaxOutputTokens = m.MaxOutputTokens
+		}
+		result.ModelUsage[name] = v
+	}
+	for _, v := range result.ModelUsage {
+		result.InputTokens += v.InputTokens
+		result.OutputTokens += v.OutputTokens
+		result.CachedInputTokens += v.CacheReadInputTokens
+		result.CacheCreationInputTokens += v.CacheCreationInputTokens
+		result.ReasoningOutputTokens += v.ReasoningOutputTokens
+		result.TotalCostUSD += v.CostUSD
+	}
+	result.TotalTokens = result.InputTokens + result.CachedInputTokens + result.CacheCreationInputTokens + result.OutputTokens
+	return result
 }
 
 func claudeAgentID(toolUseResult, content json.RawMessage, agent Agent) string {

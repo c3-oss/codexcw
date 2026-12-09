@@ -662,3 +662,116 @@ done
     assert_eq!(result.events[0].kind.as_str(), "burst.0");
     assert_eq!(result.events[4095].kind.as_str(), "burst.4095");
 }
+
+#[tokio::test]
+async fn messages_contract_fixtures() {
+    use codexcw::Agent;
+    for agent in [Agent::Claude, Agent::Grok] {
+        let fake = write_fake_codex(r#"cat "$STREAM_FIXTURE""#);
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/streams")
+            .join(format!("{}.jsonl", agent.as_str()));
+        let result = Runner::builder()
+            .agent(agent)
+            .executable(fake.executable())
+            .env("STREAM_FIXTURE", fixture.to_str().unwrap())
+            .build()
+            .run(Request::new("x"))
+            .await
+            .unwrap();
+        assert_eq!(
+            result.structured_output,
+            Some(serde_json::json!({"ok":true}))
+        );
+        assert!(result
+            .events
+            .iter()
+            .any(|ev| ev.delta.as_ref().is_some_and(|d| d.text == "fin")));
+        if agent == Agent::Claude {
+            assert_eq!(result.final_message, "finished");
+            assert_eq!(result.session_usage.unwrap().total_tokens, 84);
+            assert_eq!(result.invocation_usage.unwrap().total_tokens, 24);
+            assert_eq!(result.usage.reasoning_output_tokens, 3);
+            assert!(result
+                .events
+                .iter()
+                .any(|ev| ev.parent_tool_use_id == "call"));
+            assert!(result
+                .events
+                .iter()
+                .any(|ev| ev.task.as_ref().is_some_and(|t| t.status == "completed")));
+        } else {
+            assert_eq!(result.final_message, "done");
+            assert!(result.session_usage.is_none());
+            let shell = result
+                .events
+                .iter()
+                .filter_map(|ev| ev.item_completed())
+                .find(|item| item.exit_code == Some(7))
+                .unwrap();
+            assert_eq!(
+                (shell.status.as_str(), shell.aggregated_output.as_str()),
+                ("failed", "ok")
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn codex_nullable_item_arrays_keep_the_stream_decodable() {
+    let fake = write_fake_codex(
+        r#"cat >/dev/null
+cat <<'JSONL'
+{"type":"item.started","item":{"type":"web_search","action":{"type":"search","query":"sample","queries":null},"results":null}}
+{"type":"item.completed","item":{"type":"mcp_tool_call","result":{"content":null}}}
+{"type":"item.updated","item":{"type":"todo_list","items":null}}
+{"type":"item.completed","item":{"type":"collab_tool_call","receiver_thread_ids":null}}
+{"type":"item.completed","item":{"type":"file_change","changes":null}}
+JSONL"#,
+    );
+    let result = runner_for(&fake).run(Request::new("decode")).await.unwrap();
+    let first = result.events[0].item_started().unwrap();
+    let search = first.web_search.as_ref().unwrap();
+    assert!(search.action.as_ref().unwrap().queries.is_empty());
+    assert!(search.results.is_none());
+    assert!(first.raw.contains(r#""queries":null"#));
+    let mcp = result.events[1]
+        .item_completed()
+        .unwrap()
+        .mcp
+        .as_ref()
+        .unwrap();
+    assert!(mcp.result.as_ref().unwrap().content.is_empty());
+    assert!(result.events[2].item_updated().unwrap().todos.is_none());
+    assert!(result.events[3]
+        .item_completed()
+        .unwrap()
+        .receiver_thread_ids
+        .is_empty());
+    assert!(result.events[4]
+        .item_completed()
+        .unwrap()
+        .changes
+        .is_empty());
+}
+
+#[tokio::test]
+async fn codex_final_message_phases() {
+    let fake = write_fake_codex(r#"cat "$STREAM_FIXTURE""#);
+    for (name, expected) in [
+        ("codex-commentary.jsonl", "Checked two files"),
+        ("codex.jsonl", "DONE"),
+    ] {
+        let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/streams")
+            .join(name);
+        let result = Runner::builder()
+            .executable(fake.executable())
+            .env("STREAM_FIXTURE", fixture.to_str().unwrap())
+            .build()
+            .run(Request::new("x"))
+            .await
+            .unwrap();
+        assert_eq!(result.final_message, expected);
+    }
+}

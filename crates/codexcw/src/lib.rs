@@ -59,6 +59,7 @@ mod account_usage;
 mod args;
 mod claude;
 mod claude_account_usage;
+mod codex_items;
 mod decoder;
 mod error;
 mod event;
@@ -78,10 +79,11 @@ pub use claude_account_usage::{
     get_claude_account_usage, ClaudeAccountUsage, ClaudeAccountUsageRequest,
     ClaudeAccountUsageWindow,
 };
+pub use codex_items::{McpCall, McpResult, TodoStep, WebSearch, WebSearchAction, WebSearchResult};
 pub use error::{Error, GroupError};
 pub use event::{
     CodexErrorEvent, ErrorPayload, Event, EventKind, EventPayload, FileChange, Item, ItemKind,
-    ModelUsage, Usage,
+    ModelUsage, StreamDelta, TaskUpdate, TaskUsage, Usage,
 };
 pub use group::{Group, GroupResult, ManyOptions, RunEvent};
 pub use request::{

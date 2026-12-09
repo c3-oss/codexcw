@@ -50,6 +50,9 @@ func (r *Runner) prepareGrok(req Request) (_ []string, _ io.Reader, cleanup func
 	if req.Dir != "" {
 		args = append(args, "--cwd", req.Dir)
 	}
+	if req.IncludePartialMessages {
+		args = append(args, "--include-partial-messages")
+	}
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
@@ -138,6 +141,7 @@ func validateGrokRequest(req Request) error {
 		{req.RequireGitRepo, "require git repo"},
 		{req.OutputLastMessagePath != "", "output last message path"},
 		{req.DangerouslyBypassHooks, "dangerously bypass hooks"},
+		{req.ForkID != "", "fork id"},
 		{req.ResumeAll, "resume all"},
 	}
 	for _, field := range unsupported {
