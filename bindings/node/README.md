@@ -64,3 +64,5 @@ account usage, and error handling — are in
 ## License
 
 CC0-1.0
+
+[More examples](https://github.com/c3-oss/codexcw/blob/master/docs/examples/typescript.md)

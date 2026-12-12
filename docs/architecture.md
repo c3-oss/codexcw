@@ -1,5 +1,7 @@
 # Architecture
 
+[Documentation index](README.md)
+
 `codexcw` is one Rust core wrapped by two thin FFI bindings, plus two fully
 native ports — Go at the repo root and .NET in `dotnet/` — shipped to five
 registries. The native ports reimplement the core's behavior idiomatically

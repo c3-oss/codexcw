@@ -1,4 +1,4 @@
-# codexcw
+# `codexcw`
 
 `codexcw` runs Codex, Claude Code, or Grok Build non-interactively. It spawns
 the selected agent CLI, decodes the JSONL event stream, and exposes each run as
@@ -139,3 +139,5 @@ This crate is the Rust core behind the [`@c3-oss/codexcw`][npm] (npm) and
 
 [npm]: https://www.npmjs.com/package/@c3-oss/codexcw
 [pypi]: https://pypi.org/project/codexcw/
+
+[More examples](https://github.com/c3-oss/codexcw/blob/master/docs/examples/rust.md)

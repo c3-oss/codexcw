@@ -1,6 +1,6 @@
-# Documentation
+# Docs: codexcw
 
-This directory holds codexcw deep dives, architecture notes, runbooks, and
-operational references.
+[Project overview](../README.md)
 
-Keep the root `README.md` focused on quick start and everyday commands.
+- [Examples by language](examples/README.md)
+- [Architecture and bindings](architecture.md)

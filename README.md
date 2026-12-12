@@ -1,7 +1,9 @@
-# codexcw
+[![CI][ci-shield]][ci-url]
+[![GitHub tag][tag-shield]][tag-url]
 
-[![CI](https://github.com/c3-oss/codexcw/actions/workflows/ci.yml/badge.svg)](https://github.com/c3-oss/codexcw/actions/workflows/ci.yml)
-[![License: CC0 1.0](https://img.shields.io/badge/license-CC0%201.0-lightgrey.svg)](LICENSE)
+# `codexcw`
+
+> one interface for running Codex, Claude Code and Grok Build from your code
 
 Run Codex, Claude Code, or Grok Build non-interactively: spawn the selected
 agent, decode its JSONL event stream, and expose each run as streams, callbacks,
@@ -58,6 +60,12 @@ report, parsed percentage windows, and raw JSON. Both accept a custom
 executable, environment, and timeout. Grok does not expose an account-usage
 helper through this library.
 
+[ci-shield]: https://img.shields.io/github/actions/workflow/status/c3-oss/codexcw/ci.yml?label=ci&logo=github&style=flat-square
+[ci-url]: https://github.com/c3-oss/codexcw/actions/workflows/ci.yml
+[tag-shield]: https://img.shields.io/github/tag/c3-oss/codexcw.svg?logo=git&logoColor=FFF&style=flat-square
+[tag-url]: https://github.com/c3-oss/codexcw/tags
+
+
 ## Go
 
 ```go
@@ -83,6 +91,7 @@ func main() {
 
 More examples (resume, sandbox/approval, bypass, batches, …): [`docs/examples/go.md`](docs/examples/go.md).
 
+
 ## Rust
 
 ```rust
@@ -98,6 +107,7 @@ async fn main() -> Result<(), codexcw::Error> {
 ```
 
 More examples (async + blocking): [`docs/examples/rust.md`](docs/examples/rust.md).
+
 
 ## TypeScript / Node.js
 
@@ -120,6 +130,7 @@ await session.wait()
 
 More examples: [`docs/examples/typescript.md`](docs/examples/typescript.md).
 
+
 ## Python
 
 ```python
@@ -132,6 +143,7 @@ print(result.final_message)
 
 An async API mirrors the sync one under `codexcw.aio`. More examples (sync +
 async): [`docs/examples/python.md`](docs/examples/python.md).
+
 
 ## C# / .NET
 
@@ -156,6 +168,7 @@ await session.WaitAsync();
 
 More examples: [`docs/examples/csharp.md`](docs/examples/csharp.md).
 
+
 ## Development
 
 ```bash
@@ -179,6 +192,17 @@ Complete per-language usage recipes (sync **and** async) live in
 [`docs/examples/`](docs/examples/). See [`AGENTS.md`](AGENTS.md) for the canonical
 project guide.
 
+
+## Documentation map
+
+[Documentation index](docs/README.md)
+
+- [Examples by language](docs/examples/README.md)
+- [Architecture and bindings](docs/architecture.md)
+
+For repository conventions and local checks, see [`AGENTS.md`](AGENTS.md).
+
+
 ## License
 
 To the extent possible under law, [Caian Ertl][me] has waived __all copyright
@@ -189,6 +213,6 @@ you like with this project! [`^C ^V`][kopimi]
 [![License][cc-shield]][cc-url]
 
 [me]: https://github.com/upsetbit
-[cc-shield]: https://forthebadge.com/images/badges/cc-0.svg
-[cc-url]: http://creativecommons.org/publicdomain/zero/1.0
+[cc-shield]: .github/assets/cc-0.svg
+[cc-url]: https://creativecommons.org/publicdomain/zero/1.0/
 [kopimi]: https://kopimi.com

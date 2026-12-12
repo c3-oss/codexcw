@@ -1,5 +1,7 @@
 # Examples
 
+[Documentation index](../README.md)
+
 Complete, runnable usage recipes for each implementation. Every page covers the
 same recipe set, in both execution modes for that language (sync **and** async
 where the language has both).

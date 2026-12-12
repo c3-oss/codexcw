@@ -1,4 +1,4 @@
-# C3OSS.Codexcw
+# `C3OSS.Codexcw`
 
 Run Codex, Claude Code, and Grok Build non-interactively from .NET.
 `C3OSS.Codexcw` wraps `codex exec --json`, Claude `stream-json`, and Grok
@@ -43,3 +43,5 @@ var result = await session.WaitAsync();
 Full recipes (resume, sandbox and approval modes, batches, structured output,
 the Claude and Grok agents, account usage, error handling) live in the repository:
 <https://github.com/c3-oss/codexcw/blob/master/docs/examples/csharp.md>.
+
+[More examples](https://github.com/c3-oss/codexcw/blob/master/docs/examples/csharp.md)
