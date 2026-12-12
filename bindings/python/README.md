@@ -1,4 +1,4 @@
-# codexcw (Python)
+# `codexcw (Python)`
 
 Run Codex, Claude Code, or Grok Build non-interactively from Python, backed by
 a Rust core. Codex wraps `codex exec --json`; Claude wraps
@@ -101,3 +101,5 @@ asyncio.run(main())
 ## License
 
 [CC0 1.0 Universal](https://github.com/c3-oss/codexcw/blob/master/LICENSE).
+
+[More examples](https://github.com/c3-oss/codexcw/blob/master/docs/examples/python.md)
