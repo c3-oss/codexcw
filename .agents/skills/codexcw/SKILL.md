@@ -5,15 +5,14 @@ description: Run Codex, Claude Code, or Grok Build non-interactively from Go, Ru
 
 # codexcw
 
-`codexcw` runs Codex, Claude Code, or Grok Build non-interactively: it spawns the selected
-agent CLI, decodes the JSONL event stream, and exposes each run as streams,
-callbacks, results, and typed errors. The `codex` agent (the default) wraps
-`codex exec --json`; the `claude` agent wraps
-`claude -p --output-format stream-json`, normalizing Claude Code's events into
-the same event model; the `grok` agent uses `streaming-messages-json` and the
-same normalized model.
-It ships as five independent, idiomatic implementations of the same contract —
-pick the one matching your host language.
+Choose the host language and open its recipe under `docs/examples/` in the
+codexcw repository. Adapt the smallest working example for the requested
+execution mode and agent. Check provider-specific options before combining
+them in a request.
+
+Codex (the default) uses `codex exec --json`, Claude Code uses
+`claude -p --output-format stream-json`, and Grok Build uses
+`streaming-messages-json`. All three expose the same normalized event model.
 
 | Language | Package | Import |
 | --- | --- | --- |
@@ -47,11 +46,11 @@ JSONL mode.
 
 ## Common tasks
 
-- **Resume a thread:** capture `result.thread_id` / `ThreadID` / `threadId` from
+- **Resume a thread:** enable persistence for Codex and Claude Code. Capture `result.thread_id` / `ThreadID` / `threadId` from
   a run, then pass it as `resume_id` on the next request (or use `resume_last`).
-  Codex resume requests must not set `dir`/`add_dirs`/`profile`. Grok resume
+  Omit `dir`, `add_dirs`, and `profile` on Codex resume requests. Grok resume
   requests omit the sandbox by default so the saved session sandbox is restored.
-- **Loosen the sandbox:** set `sandbox` to `workspace-write` (or
+- **Codex sandbox:** set `sandbox` to `workspace-write` (or
   `danger-full-access`), optionally with `approval: on-request`.
 - **Fast mode (`/fast`):** set the config override `service_tier="priority"`.
 - **⚠️ Bypass entirely:** `dangerously_bypass_sandbox` selects the wrapped

@@ -3,6 +3,7 @@
 .devbox
 .idea
 .vscode
+.agents
 .claude
 .codex
 .husky
