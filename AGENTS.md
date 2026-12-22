@@ -29,9 +29,8 @@ share a repo so the spec and test fixtures stay a single source of truth.
 
 Complete usage recipes per language (quickstart, streaming, resume, sandbox /
 approval, bypass, batches, structured output, errors — in both sync and async
-forms) live in `docs/examples/{go,rust,typescript,python,csharp}.md`. The Codex
-skill (`.codex/skills/codexcw/`) and the `codexcw-expert` Claude subagent point
-there.
+forms) live in `docs/examples/{go,rust,typescript,python,csharp}.md`. The
+`codexcw` skill and the read-only `codexcw-expert` agent use these recipes.
 
 ## Build, test, develop
 
@@ -111,4 +110,7 @@ three tags — push release tags individually (or in batches of at most three).
   .NET solution are siblings.
 - The Rust core crate's public API stays free of `napi`/`pyo3` types;
   `cargo publish -p codexcw` ships only the core.
-- Agent integrations live in `.claude/` and `.codex/`.
+- Codex and Claude Code load the shared role in `.agents/agents/` through
+  native definitions in `.codex/agents/` and `.claude/agents/`.
+- Codex discovers `.agents/skills/` directly. Claude Code uses the
+  `.claude/skills` symlink to the same directory.
