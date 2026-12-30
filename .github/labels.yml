@@ -1,0 +1,74 @@
+# Labels of this repository. Apply with the labels.sh of the project-board skill.
+
+# Type
+- name: bug
+  color: "d73a4a"
+  description: Something isn't working
+- name: enhancement
+  color: "a2eeef"
+  description: New feature or request
+- name: documentation
+  color: "0075ca"
+  description: Improvements or additions to documentation
+- name: question
+  color: "d876e3"
+  description: Further information is requested
+
+# Priority
+- name: priority:P0
+  color: "b60205"
+  description: Critical, such as security, data loss or a blocked release
+- name: priority:P1
+  color: "d93f0b"
+  description: Important, next in line
+- name: priority:P2
+  color: "fbca04"
+  description: Can wait
+
+# Source
+- name: source:audit
+  color: "e4e7ec"
+  description: Found by an audit or a validation pass
+- name: source:tech-debt
+  color: "e4e7ec"
+  description: Known debt that we chose to track
+- name: source:agent
+  color: "e4e7ec"
+  description: Found by an agent during other work
+
+# Notice
+- name: needs-human
+  color: "bf1a7a"
+  description: Waits for the owner to decide
+
+# Scope
+- name: scope:ci
+  color: "c9d7f2"
+  description: CI workflows, quality gates, and release automation
+- name: scope:cli
+  color: "c9d7f2"
+  description: cmd/codexcw and command-line wrapper behavior
+- name: scope:core
+  color: "c9d7f2"
+  description: Rust core crate and shared Codex execution contract
+- name: scope:docs
+  color: "c9d7f2"
+  description: README, examples, docs, and project guides
+- name: scope:go
+  color: "c9d7f2"
+  description: Go library, root module, and Go package behavior
+- name: scope:node
+  color: "c9d7f2"
+  description: Node.js binding, napi-rs package, and npm artifacts
+- name: scope:py
+  color: "c9d7f2"
+  description: Python binding, PyO3 package, asyncio facade, and PyPI artifacts
+- name: scope:repo
+  color: "c9d7f2"
+  description: Repository policy, metadata, templates, and agent configuration
+- name: scope:testing
+  color: "c9d7f2"
+  description: Shared fixtures, cross-language smoke tests, and coverage
+- name: scope:tooling
+  color: "c9d7f2"
+  description: Devbox, just recipes, hooks, linting, and local developer tools
