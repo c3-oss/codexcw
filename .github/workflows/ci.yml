@@ -109,7 +109,7 @@ jobs:
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-
 
       - name: Install devbox
-        uses: jetify-com/devbox-install-action@v0.15.0
+        uses: jetify-com/devbox-install-action@v0.16.0
         with:
           enable-cache: true
           devbox-version: 0.19.0
